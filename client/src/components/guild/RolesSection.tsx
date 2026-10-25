@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ArrowDown, ArrowUp, Check, Lock, Pipette, Plus, RotateCcw, Search, Shield, Trash2, Users, X } from 'lucide-react'
 import { api, ApiError, type Guild, type Permission, type Role } from '../../lib/api'
+import { nameColor } from '../../lib/color'
 import { plural } from '../../lib/format'
 import { canGrant, canManageRole, highestPosition, isEveryone, isHexColor, isOwner, PERMISSION_GROUPS, PERMISSION_INFO, roleMemberCount, ROLE_COLORS } from '../../lib/perms'
 import { chat, useChat } from '../../lib/store'
@@ -379,7 +380,7 @@ function LookTab({ view, disabled, nameError, onChange }: { view: Role; disabled
         <div className="role-preview__card">
           <Avatar user={me} size={34} />
           <div className="role-preview__text">
-            <b style={view.color ? { color: view.color } : undefined}>{me.displayName}</b>
+            <b style={nameColor(view.color)}>{me.displayName}</b>
             <span>
               <RoleDot color={view.color} size={8} /> {view.name.trim() || 'Без названия'}
             </span>
@@ -515,7 +516,7 @@ function MembersTab({ guild, role, disabled }: { guild: Guild; role: Role; disab
           {holders.map((m) => (
             <div key={m.id} className="role-member">
               <Avatar user={m} size={26} />
-              <span className="truncate" style={role.color ? { color: role.color } : undefined}>
+              <span className="truncate" style={nameColor(role.color)}>
                 {m.displayName}
               </span>
               <span className="role-member__login truncate">@{m.username}</span>

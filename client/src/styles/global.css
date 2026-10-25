@@ -139,6 +139,11 @@ button:disabled {
   color: var(--on-accent);
 }
 
+/* имя в цвете роли (nameColor в lib/color.ts). !important — как был style.color: сильнее цвета из классов */
+[style*='--name:'] {
+  color: var(--name) !important;
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;

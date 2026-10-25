@@ -3,6 +3,8 @@
  * для любого оттенка), контраст по WCAG и подгонка акцента под фон темы.
  */
 
+import type { CSSProperties } from 'react'
+
 export type RGB = [number, number, number] // 0…255
 
 export function hexToRgb(hex: string): RGB | null {
@@ -137,3 +139,10 @@ export function ensureContrast(color: RGB, against: RGB[], min: number, tone: 'd
   }
   return at(hi)
 }
+
+/**
+ * Имя в цвете роли: цвет — в переменной --name, красит правило [style*='--name:'] в global.css.
+ * Через переменную, а не style.color, чтобы светлые темы затемняли его color-mix'ом (themes.css):
+ * фильтр, как раньше, темнил бы и подсветку выделения
+ */
+export const nameColor = (color: string | null | undefined) => (color ? ({ '--name': color } as CSSProperties) : undefined)

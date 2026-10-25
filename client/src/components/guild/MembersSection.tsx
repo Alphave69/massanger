@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Crown, Plus, Search, UserMinus } from 'lucide-react'
 import { api, ApiError, type Guild, type Role, type User } from '../../lib/api'
+import { nameColor } from '../../lib/color'
 import { plural } from '../../lib/format'
 import { can, canManageRole, highestPosition, isEveryone, outranks, roleColor, rolesOf } from '../../lib/perms'
 import { chat, useChat } from '../../lib/store'
@@ -122,7 +123,7 @@ function MemberRow({ guild, user, index, isMe, canKick, confirming, onKick, onBl
       <div className="mrow__main">
         <span className="ch-item__who">
           <b className="truncate">
-            <span className="mrow__name truncate" style={color ? { color } : undefined}>
+            <span className="mrow__name truncate" style={nameColor(color)}>
               {user.displayName}
             </span>
             <UserTags user={user} />

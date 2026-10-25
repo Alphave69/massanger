@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { CornerUpLeft, X } from 'lucide-react'
 import { SYSTEM_AUTHOR, type ReplyRef } from '../../lib/api'
+import { nameColor } from '../../lib/color'
 import { findLoaded, focusComposer, jumpToMessage, msgUi, useMsgUi } from '../../lib/msgActions'
 import { guildOfChannel, roleColor } from '../../lib/perms'
 import { chat, useChat } from '../../lib/store'
@@ -44,7 +45,7 @@ export function ReplyQuote({ reply, channelId }: { reply: ReplyRef; channelId: s
     <button type="button" className="reply-quote" onClick={jump} aria-label={`Ответ на сообщение ${name}: ${text}`}>
       <span className="reply-quote__spine" aria-hidden="true" />
       {user ? <Avatar user={user} size={16} /> : <span className="reply-quote__dot" aria-hidden="true" />}
-      <b className="reply-quote__name" style={color ? { color } : undefined}>
+      <b className="reply-quote__name" style={nameColor(color)}>
         {name}
       </b>
       <span className="reply-quote__text truncate">{text || '…'}</span>
@@ -71,7 +72,7 @@ export function ReplyBar({ channelId }: { channelId: string }) {
     <div className="reply-bar">
       <CornerUpLeft size={15} className="reply-bar__icon" />
       <span className="reply-bar__text truncate">
-        Ответ <b style={color ? { color } : undefined}>{name}</b>
+        Ответ <b style={nameColor(color)}>{name}</b>
         <span className="reply-bar__snippet">: {oneLine(readable(messagePreview(target), channelId))}</span>
       </span>
       <button

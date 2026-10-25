@@ -501,6 +501,15 @@
   color: var(--text);
 }
 
+/* свой /me — на акцентном пузыре: имя цветом текста пузыря, цвет роли лишь подмешан (как у @роли там же) */
+.mgroup--mine .bubble--me b {
+  color: inherit;
+}
+
+:root[data-themed] .mgroup--mine .bubble--me b[style*='--name:'] {
+  color: color-mix(in srgb, var(--name) 55%, var(--on-accent)) !important;
+}
+
 .wish {
   align-self: center;
   font-size: 11px;

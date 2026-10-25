@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Copy, HeadphoneOff, Lock, LogOut, MicOff, MonitorUp, Plus, Settings, UserPlus, Video, Volume2 } from 'lucide-react'
 import type { Channel, Guild, VoiceMember } from '../lib/api'
+import { nameColor } from '../lib/color'
 import { can, isPrivateChannel, roleColor } from '../lib/perms'
 import { isOnline } from '../lib/status'
 import { activeChannelId, chat, useChat } from '../lib/store'
@@ -212,7 +213,7 @@ function VoiceUser({ guild, member, roomId }: { guild: Guild; member: VoiceMembe
         }}
       >
         <Avatar user={user} size={22} />
-        <span className="truncate" style={color ? { color } : undefined}>
+        <span className="truncate" style={nameColor(color)}>
           {user.displayName}
         </span>
         <span className="voice-user__icons">

@@ -2,6 +2,7 @@ import { memo, type MouseEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { CornerUpRight } from 'lucide-react'
 import type { Message, MessageFlavor } from '../../lib/api'
+import { nameColor } from '../../lib/color'
 import { isWishTime } from '../../lib/eggs'
 import { formatStamp, formatTime } from '../../lib/format'
 import { useLongPress } from '../../lib/mobile'
@@ -28,7 +29,9 @@ function onContextMenu(e: MouseEvent<HTMLElement>, message: Message) {
   e.preventDefault()
   // выделили кусок текста в этом сообщении — предложим скопировать именно его
   const sel = window.getSelection()
-  const selection = sel && !sel.isCollapsed && sel.anchorNode && e.currentTarget.contains(sel.anchorNode) ? sel.toString().trim() : ''
+  const picked = sel && !sel.isCollapsed && sel.anchorNode && e.currentTarget.contains(sel.anchorNode) ? sel.toString() : ''
+  // одни пробелы — не выделение; а копируем ровно выделенное, как Ctrl+C
+  const selection = picked.trim() ? picked : ''
   msgUi.openMenu(message, { kind: 'point', x: e.clientX, y: e.clientY }, 'menu', 'context', selection, linkAt(e.target))
 }
 
@@ -185,7 +188,7 @@ function Body({ message: m, name, color }: { message: Message; name: string; col
       <span className="bubble__text">
         {flavor === 'me' && (
           <>
-            <b style={color ? { color } : undefined}>{name}</b>{' '}
+            <b style={nameColor(color)}>{name}</b>{' '}
           </>
         )}
         <MentionText message={m} />

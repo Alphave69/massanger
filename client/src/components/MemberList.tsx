@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Crown } from 'lucide-react'
 import type { Guild, Role, User } from '../lib/api'
+import { nameColor } from '../lib/color'
 import { hoistedRoleOf, roleColor } from '../lib/perms'
 import { STATUS_LABEL, isOnline } from '../lib/status'
 import { presenceFrom, useChat } from '../lib/store'
@@ -86,7 +87,7 @@ function Group({ title, role, users, guild, statusOf, offset }: GroupProps) {
             <Avatar user={u} size={34} status={status} />
             <span className="member__text">
               <span className="member__name">
-                <span className="truncate" style={color ? { color } : undefined}>
+                <span className="truncate" style={nameColor(color)}>
                   {u.displayName}
                 </span>
                 <UserTags user={u} />

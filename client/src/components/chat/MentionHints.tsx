@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { AtSign, Users } from 'lucide-react'
+import { nameColor } from '../../lib/color'
 import type { Suggestion } from '../../lib/mentions'
 import { Avatar } from '../Avatar'
 
@@ -46,10 +47,10 @@ export function MentionHints({ items, active, onHover, onPick }: { items: Sugges
             </>
           ) : s.kind === 'role' ? (
             <>
-              <span className="mention-hint__icon mention-hint__icon--role" style={s.role.color ? { color: s.role.color } : undefined}>
+              <span className="mention-hint__icon mention-hint__icon--role" style={nameColor(s.role.color)}>
                 <AtSign size={14} strokeWidth={2.6} />
               </span>
-              <span className="mention-hint__name truncate" style={s.role.color ? { color: s.role.color } : undefined}>
+              <span className="mention-hint__name truncate" style={nameColor(s.role.color)}>
                 {s.role.name}
               </span>
               <span className="mention-hint__sub">роль</span>

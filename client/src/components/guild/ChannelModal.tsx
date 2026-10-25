@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Check, Hash, Lock, Plus, RotateCcw, Slash, Trash2, Users, Volume2, X } from 'lucide-react'
 import { api, ApiError, type Channel, type Guild, type Override, type Permission, type Role } from '../../lib/api'
+import { nameColor } from '../../lib/color'
 import { can, canManageRole, CHANNEL_PERMS_BY_TYPE, isEveryone, PERMISSION_INFO } from '../../lib/perms'
 import { chat, useChat } from '../../lib/store'
 import { ui, useUi } from '../../lib/ui'
@@ -321,7 +322,7 @@ function RoleOverride({ guild, role, perms, override, onSet, onClear }: Override
     <div className="chperms__perms">
       <div className="chperms__head">
         <span className="set-group__title">
-          Права для <b style={role.color ? { color: role.color } : undefined}>{role.name}</b>
+          Права для <b style={nameColor(role.color)}>{role.name}</b>
         </span>
         {manageable && !isEmptyOverride(override) && (
           <button className="btn btn--ghost btn--sm" onClick={onClear}>

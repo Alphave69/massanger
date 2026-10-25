@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { useShallow } from 'zustand/react/shallow'
 import { ArrowLeft, ArrowUp, LoaderCircle, Lock, PanelRight, Phone, UserPlus, Users, Video } from 'lucide-react'
 import { api, SYSTEM_AUTHOR, type Message, type User, type VoiceMember } from '../lib/api'
+import { nameColor } from '../lib/color'
 import { findEgg, introClick, isAprilFools } from '../lib/eggs'
 import { formatDay, formatStamp, MEMBERS, plural, sameDay } from '../lib/format'
 import { messageRights, msgUi, useMsgUi } from '../lib/msgActions'
@@ -374,7 +375,7 @@ export function ChatView() {
                     <div className="mgroup__meta">
                       <button
                         className={`mgroup__author${color ? ' has-color' : ''}`}
-                        style={color ? { color } : undefined}
+                        style={nameColor(color)}
                         onClick={(e) => ui.showProfile(author.id, e.currentTarget)}
                       >
                         {author.displayName}
