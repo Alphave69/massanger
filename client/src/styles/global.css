@@ -470,6 +470,10 @@ button:disabled {
   user-select: none;
 }
 
+.avatar__face[data-initials]::before {
+  content: attr(data-initials);
+}
+
 .avatar__face--dark {
   box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.35);
 }
