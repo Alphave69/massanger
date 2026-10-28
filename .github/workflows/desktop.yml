@@ -1,6 +1,7 @@
 # Сборка Nuntius для Windows: Actions → «Nuntius для Windows» → Run workflow (адрес сервера можно не менять).
-# Готовые файлы — в релизе desktop-latest по постоянным ссылкам (их можно кидать друзьям),
-# а уже установленные приложения сами скачают новую версию и предложат «Обновить».
+# Готовые файлы — в релизе desktop-latest. Репозиторий закрытый, поэтому друзьям их отдаёт наш сервер:
+# <сайт>/download/Nuntius-Setup.exe (server/src/downloads.ts, нужен RELEASES_TOKEN в server/.env),
+# а уже установленные приложения берут оттуда же latest.yml, сами качают новую версию и предлагают «Обновить».
 name: Nuntius для Windows
 
 on:
@@ -48,6 +49,8 @@ jobs:
           URL: ${{ inputs.server_url }}
         run: |
           node -e "require('fs').writeFileSync('nuntius.config.json', JSON.stringify({ url: process.env.URL }, null, 2))"
+          # обновления приложение берёт с того же сервера: <адрес>/download/latest.yml (server/src/downloads.ts)
+          node -e "const f='package.json',p=JSON.parse(require('fs').readFileSync(f,'utf8'));p.build.publish[0].url=process.env.URL.replace(/\/+$/,'')+'/download';require('fs').writeFileSync(f,JSON.stringify(p,null,2)+'\n')"
 
       - name: Сборка
         run: npx electron-builder --win nsis portable --x64 --publish never
@@ -93,9 +96,9 @@ jobs:
             **Nuntius-Setup.exe** — установщик: скачай, запусти, готово. Дальше приложение обновляется само.
             **Nuntius-Portable.exe** — запускается без установки (сам не обновляется — новую версию качай отсюда же).
 
-            Постоянные ссылки — всегда на самую свежую версию:
-            https://github.com/${{ github.repository }}/releases/download/desktop-latest/Nuntius-Setup.exe
-            https://github.com/${{ github.repository }}/releases/download/desktop-latest/Nuntius-Portable.exe
+            Постоянные ссылки для друзей — всегда на самую свежую версию (отдаёт наш сервер):
+            ${{ inputs.server_url || 'https://nuntius.site' }}/download/Nuntius-Setup.exe
+            ${{ inputs.server_url || 'https://nuntius.site' }}/download/Nuntius-Portable.exe
 
             Если Windows покажет синее окно «Windows защитила ваш компьютер» — нажми «Подробнее» → «Выполнить в любом случае».
           files: |

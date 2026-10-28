@@ -90,6 +90,29 @@ ssh root@185.12.34.56
 sudo bash /opt/nuntius/deploy/update.sh
 ```
 
+### Если репозиторий закрытый
+
+Серверу нужен токен GitHub только на чтение. Он нужен дважды:
+- `update.sh` забирает по нему обновления (`git pull`);
+- страница «Скачать» и сами приложения качают по нему exe из закрытого релиза (`server/src/downloads.ts`).
+
+Сделай токен: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+Generate new token:
+- Repository access: Only select repositories → этот репозиторий;
+- Permissions → Contents: Read-only.
+
+Потом на сервере выполни один раз. Токен вставляется в скрытый ввод, поэтому в историю команд он не попадёт:
+
+```bash
+read -rsp 'Токен GitHub: ' T; echo
+sudo git -C /opt/nuntius remote set-url origin "https://x-access-token:$T@github.com/Alphave69/massanger.git"
+echo "RELEASES_TOKEN=$T" | sudo tee -a /opt/nuntius/server/.env >/dev/null; unset T
+sudo git -C /opt/nuntius fetch && echo "git ок"
+sudo bash /opt/nuntius/deploy/update.sh
+```
+
+Когда срок токена закончится, сделай новый и повтори эти команды. Старую строку `RELEASES_TOKEN=` из `server/.env` при этом удали.
+
 ## Полезное
 
 | Что | Команда |

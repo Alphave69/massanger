@@ -20,7 +20,8 @@ import { detectOs, isIosSafari, isIpad, isPhoneOs, type Os } from '../../lib/pla
 import { MiniSphere } from '../MiniSphere'
 import { Link } from './Link'
 
-const RELEASE = 'https://github.com/Alphave69/massanger/releases/download/desktop-latest'
+// файлы отдаёт наш сервер (server/src/downloads.ts): сами они лежат в закрытом релизе GitHub
+const RELEASE = '/download'
 const SETUP_URL = `${RELEASE}/Nuntius-Setup.exe`
 const PORTABLE_URL = `${RELEASE}/Nuntius-Portable.exe`
 

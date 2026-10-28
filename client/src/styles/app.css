@@ -1946,6 +1946,63 @@
   }
 }
 
+/* старая сборка приложения для Windows — просим один раз скачать новую (DesktopUpdateNotice) */
+.update-note {
+  position: fixed;
+  /* сверху справа: внизу она закрыла бы поле ввода */
+  top: 16px;
+  right: 18px;
+  z-index: 140;
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100vw - 32px));
+  padding: 14px 16px 16px;
+  border-radius: calc(18px * var(--rk));
+  background: rgb(var(--pop-rgb) / 0.95);
+  border: 1px solid var(--line-3);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 20px 50px rgb(var(--shade-rgb) / calc(0.7 * var(--shade-k))),
+    0 0 34px rgb(var(--glow-rgb) / calc(0.12 * var(--glow-k)));
+  animation: toast-in 0.55s var(--ease-spring);
+}
+
+.update-note b {
+  padding-right: 24px;
+  font-size: 15px;
+}
+
+.update-note p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.update-note__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+
+.update-note__close:hover {
+  color: var(--text);
+  background: var(--line);
+}
+
+.update-note__btn {
+  justify-self: start;
+  margin-top: 4px;
+  text-decoration: none;
+}
+
 .conn-banner {
   position: fixed;
   top: 0;

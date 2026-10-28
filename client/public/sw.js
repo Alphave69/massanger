@@ -3,7 +3,7 @@
 // открывался сам Nuntius (с плашкой «нет связи»), а не ошибка браузера.
 //  - страницы: сначала из сети (всегда свежая версия), без сети — сохранённая главная «/»;
 //  - /assets/*: файлы с хешем в имени никогда не меняются — берём из кэша;
-//  - /api и /socket.io и всё чужое — не трогаем вообще, только сеть.
+//  - /api, /socket.io, /download/… (файлы приложения) и всё чужое — не трогаем вообще, только сеть.
 
 const CACHE = 'nuntius-v2'
 const SHELL = '/'
@@ -33,6 +33,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api') || url.pathname.startsWith('/socket.io')) return
+  // файлы приложения для Windows (/download/Nuntius-Setup.exe) — скачивание, а не страница: только сеть
+  if (url.pathname.startsWith('/download/')) return
 
   if (req.mode === 'navigate') {
     event.respondWith(networkFirst(event))

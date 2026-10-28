@@ -445,7 +445,7 @@ function refreshTrayMenu() {
   )
 }
 
-// ============ обновления: сами качаются с GitHub, ставятся по кнопке «Обновить» ============
+// ============ обновления: сами качаются с нашего сервера (/download), ставятся по кнопке «Обновить» ============
 
 let updater = null
 
@@ -464,7 +464,7 @@ function setupUpdates() {
   require('electron').autoUpdater.on('before-quit-for-update', () => {
     quitting = true
   })
-  // ошибки (нет интернета, GitHub недоступен) — только в лог, без окошек
+  // ошибки (нет интернета, сервер недоступен) — только в лог, без окошек
   updater.on('error', (err) => console.warn('[обновления]', err?.message || err))
   updater.on('update-downloaded', (info) => {
     console.log('[обновления] скачана версия', info?.version)

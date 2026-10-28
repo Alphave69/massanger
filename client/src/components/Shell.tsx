@@ -16,6 +16,7 @@ import { ChatView } from './ChatView'
 import { MemberList } from './MemberList'
 import { DmProfile } from './DmProfile'
 import { Toasts } from './Toasts'
+import { DesktopUpdateNotice } from './DesktopUpdateNotice'
 import { Modals } from './Modals'
 import { ProfileCard } from './ProfileCard'
 import { MiniSphere } from './MiniSphere'
@@ -276,6 +277,7 @@ export function Shell({ onLogout }: Props) {
       {mobile && hasAside && <div className={`aside-backdrop${asideOpen ? ' is-open' : ''}`} onClick={ui.closeAside} aria-hidden="true" />}
 
       {!connected && <div className="conn-banner">Переподключаемся к серверу…</div>}
+      <DesktopUpdateNotice />
       <Modals />
       <GroupModal />
       <ForwardModal />

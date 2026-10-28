@@ -22,5 +22,10 @@ contextBridge.exposeInMainWorld(
           sources: () => ipcRenderer.invoke('picker:sources'),
           choose: (value) => ipcRenderer.send('picker:choose', value),
         }
-      : { isDesktop: true, setTheme: (theme) => ipcRenderer.send('site:theme', theme) },
+      : {
+          isDesktop: true,
+          // обновления — с нашего сайта (/download), а не с GitHub: по этой отметке сайт не зовёт переустановить
+          updatesFromSite: true,
+          setTheme: (theme) => ipcRenderer.send('site:theme', theme),
+        },
 )

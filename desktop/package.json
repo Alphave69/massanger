@@ -34,7 +34,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://github.com/Alphave69/massanger/releases/download/desktop-latest"
+        "url": "https://nuntius.site/download"
       }
     ],
     "win": {

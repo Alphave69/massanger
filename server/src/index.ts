@@ -23,6 +23,7 @@ import { hasChannelPermission } from './permissions.js'
 import { RateLimiter, waitText } from './ratelimit.js'
 import { allowedOrigins, originAllowed } from './origins.js'
 import { registerFileRoutes, registerProfileMediaRoutes, registerUploadRoute, startUploads, uploadLimits } from './uploads.js'
+import { registerDownloadRoutes } from './downloads.js'
 
 const PORT = Number(process.env.PORT ?? 3001)
 
@@ -621,6 +622,8 @@ registerAdminRoutes(app, { io, voice, badges, fail, changed: userChanged, kickSt
 registerFileRoutes(app)
 registerProfileMediaRoutes(app, { fail, changed: userChanged, selfUser })
 startUploads()
+// приложение для Windows: /download/Nuntius-Setup.exe и обновления — тоже до отдачи клиента
+registerDownloadRoutes(app)
 
 // --- значки и пасхалки ---
 
