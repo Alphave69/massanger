@@ -17,6 +17,7 @@ import {
   isPermission,
   missingPermissions,
   normalizePositions,
+  outranks,
   permList,
   sortedRoles,
   type Permission,
@@ -26,6 +27,8 @@ import {
  * Роли сервера и права каналов: создать / изменить / подвинуть / удалить роль,
  * выдать роли участнику, исключения для роли в канале.
  * Всё требует «Управления ролями» и уважает иерархию: трогать можно только роли ниже своей самой высокой.
+ * Роль бота (managed) создаётся вместе с ботом (bots.ts): её не удалить, не выдать и не забрать здесь,
+ * и «Администратора» ей не дать.
  */
 
 interface Deps {
@@ -77,9 +80,44 @@ function roleFields(body: Record<string, unknown>): RoleFields | string {
 }
 
 /** Раздавать и отнимать можно только те права, что есть у тебя самого (владельцу и «Администратору» — любые) */
-function grantProblem(guild: store.Guild, userId: string, touched: Permission[], have: Set<Permission>) {
+export function grantProblem(guild: store.Guild, userId: string, touched: Permission[], have: Set<Permission>) {
   if (!touched.length || isGuildAdmin(guild, userId)) return null
   return missingPermissions(have, touched).length ? 'Нельзя выдавать или снимать права, которых нет у тебя самого' : null
+}
+
+const MANAGED_ADMIN = 'Роли бота нельзя дать «Администратора»'
+const BOT_ADMIN = 'Боту нельзя выдать роль с правом «Администратор»'
+const MANAGED_GRANT = 'Это роль бота — выдать её другим или забрать нельзя'
+
+/** Роль с правом «Администратор» — такую боту не выдаём (права он бы всё равно не получил, см. permissions.ts) */
+const hasAdmin = (role: store.Role) => role.permissions.includes('ADMINISTRATOR')
+
+/**
+ * Выдать / забрать одну роль от имени бота (Bot API). Правила — как у людей (право «Управление ролями»,
+ * роль ниже своей самой высокой), плюс: роль бота не трогаем, «Администратора» не раздаём,
+ * а сам участник должен быть ниже бота (так бот не выдаст роль и самому себе). null — можно
+ */
+export function memberRoleProblem(guild: store.Guild, actorId: string, targetId: string, role: store.Role): { status: number; error: string } | null {
+  if (isEveryone(guild, role)) return { status: 400, error: '@everyone есть у всех — выдавать её не нужно' }
+  if (role.managed) return { status: 403, error: MANAGED_GRANT }
+  if (hasAdmin(role)) return { status: 403, error: 'Роль с правом «Администратор» бот не выдаёт и не забирает' }
+  if (!canManageRole(guild, actorId, role)) return { status: 403, error: 'Эта роль не ниже роли бота — трогать её нельзя' }
+  if (!outranks(guild, actorId, targetId)) return { status: 403, error: 'Этот участник не ниже бота — менять его роли нельзя' }
+  return null
+}
+
+/** Поставить / снять одну роль участнику; false — и так было */
+export function setMemberRole(guild: store.Guild, targetId: string, roleId: string, on: boolean): boolean {
+  const current = new Set(guild.memberRoles[targetId] ?? [])
+  if (current.has(roleId) === on) return false
+  if (on) current.add(roleId)
+  else current.delete(roleId)
+  const next = sortedRoles(guild)
+    .filter((r) => !isEveryone(guild, r) && current.has(r.id))
+    .map((r) => r.id)
+  if (next.length) guild.memberRoles[targetId] = next
+  else delete guild.memberRoles[targetId]
+  return true
 }
 
 export function registerRoleRoutes(app: Express, { voice, fail, emitGuild }: Deps) {
@@ -159,6 +197,7 @@ export function registerRoleRoutes(app: Express, { voice, fail, emitGuild }: Dep
       if (other) return fail(res, 400, 'У @everyone можно менять только права')
     }
     if (fields.permissions) {
+      if (role.managed && fields.permissions.includes('ADMINISTRATOR')) return fail(res, 403, MANAGED_ADMIN)
       const problem = grantProblem(guild, user.id, changedPermissions(role.permissions, fields.permissions), guildPermissions(guild, user.id))
       if (problem) return fail(res, 403, problem)
     }
@@ -190,15 +229,9 @@ export function registerRoleRoutes(app: Express, { voice, fail, emitGuild }: Dep
     if (String(req.params.roleId) === guild.id) return fail(res, 400, '@everyone удалить нельзя — эта роль есть у всех')
     const role = manageableRole(guild, req, res)
     if (!role) return
-    guild.roles = guild.roles.filter((r) => r !== role)
+    if (role.managed) return fail(res, 403, 'Это роль бота — она уходит только вместе с ботом')
     // вместе с ролью уходят её выдачи и исключения в каналах
-    for (const [userId, ids] of Object.entries(guild.memberRoles)) {
-      const left = ids.filter((id) => id !== role.id)
-      if (left.length) guild.memberRoles[userId] = left
-      else delete guild.memberRoles[userId]
-    }
-    for (const channel of guild.channels) delete channel.overrides[role.id]
-    normalizePositions(guild)
+    store.removeRole(guild, role)
     changed(guild)
     res.json({ guild: serializeGuild(guild, userOf(req).id) })
   })
@@ -216,10 +249,14 @@ export function registerRoleRoutes(app: Express, { voice, fail, emitGuild }: Dep
     const current = new Set(guild.memberRoles[targetId] ?? [])
 
     const roles = sortedRoles(guild).filter((r) => !isEveryone(guild, r))
-    if (roles.some((r) => wanted.has(r.id) && !current.has(r.id) && !canManageRole(guild, user.id, r))) {
+    const added = roles.filter((r) => wanted.has(r.id) && !current.has(r.id))
+    if (added.some((r) => r.managed)) return fail(res, 403, MANAGED_GRANT)
+    if (store.isBot(targetId) && added.some(hasAdmin)) return fail(res, 403, BOT_ADMIN)
+    if (added.some((r) => !canManageRole(guild, user.id, r))) {
       return fail(res, 403, 'Эту роль выдать нельзя — она не ниже твоей')
     }
-    const next = roles.filter((r) => (canManageRole(guild, user.id, r) ? wanted.has(r.id) : current.has(r.id))).map((r) => r.id)
+    // роль бота остаётся как есть: её не выдают и не забирают вручную
+    const next = roles.filter((r) => (!r.managed && canManageRole(guild, user.id, r) ? wanted.has(r.id) : current.has(r.id))).map((r) => r.id)
     if (next.length) guild.memberRoles[targetId] = next
     else delete guild.memberRoles[targetId]
     changed(guild)

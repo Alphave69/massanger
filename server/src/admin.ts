@@ -5,6 +5,7 @@ import type { Badges } from './badges.js'
 import { destroyGuild } from './guilds.js'
 import * as store from './store.js'
 import type { Voice } from './voice.js'
+import { dropBot } from './botGateway.js'
 
 /**
  * Админка приложения: люди (галочки, админы, блокировки, привилегии, значки), серверы, объявления.
@@ -76,6 +77,7 @@ export function registerAdminRoutes(app: Express, { io, voice, badges, fail, cha
       if (typeof body.admin !== 'boolean') return fail(res, 400, 'Неверное значение')
       if (!actorOwner) return fail(res, 403, 'Назначать админов может только владелец Nuntius')
       if (store.isAppOwner(user)) return fail(res, 400, 'Владелец — админ навсегда')
+      if (user.bot && body.admin) return fail(res, 400, 'Бот не может быть админом')
       patch.admin = body.admin
     }
     if (body.banned !== undefined) {
@@ -83,6 +85,8 @@ export function registerAdminRoutes(app: Express, { io, voice, badges, fail, cha
       if (user.id === actor.id) return fail(res, 400, 'Себя заблокировать нельзя')
       if (store.isAppOwner(user)) return fail(res, 400, 'Владельца заблокировать нельзя')
       if (store.isAdmin(user) && !actorOwner) return fail(res, 403, 'Админа может заблокировать только владелец')
+      // удалённого бота «разблокировать» нельзя — его токен уже недействителен
+      if (user.bot?.deletedAt && !body.banned) return fail(res, 400, 'Этого бота удалил владелец')
       patch.banned = body.banned
       if (body.banned) patch.tokenVersion = user.tokenVersion + 1
     }
@@ -100,9 +104,11 @@ export function registerAdminRoutes(app: Express, { io, voice, badges, fail, cha
 
     store.updateUser(user, patch)
     if (patch.banned) {
-      // Блокировка: выкидываем из голоса и со всех устройств
+      // Блокировка: выкидываем из голоса и со всех устройств; бота (и всех ботов этого человека) — из gateway
       voice.kickUser(user.id, 'removed')
       await kickStaleSockets(user)
+      if (user.bot) dropBot(io, user.id)
+      for (const bot of store.botsOf(user.id)) dropBot(io, bot.id)
     }
     changed(user)
     res.json({ user: view(user) })
@@ -112,6 +118,7 @@ export function registerAdminRoutes(app: Express, { io, voice, badges, fail, cha
     const user = target(req, res)
     if (!user) return
     const id = typeof req.body?.badgeId === 'string' ? req.body.badgeId : ''
+    if (user.bot) return fail(res, 400, 'Ботам значки не выдаются')
     if (!badges.grant(user, id)) return fail(res, 400, 'Такого значка нет')
     res.json({ user: view(user) })
   })

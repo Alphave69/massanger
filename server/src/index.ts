@@ -19,11 +19,14 @@ import { registerGuildRoutes } from './guilds.js'
 import { registerGroupRoutes } from './groups.js'
 import { registerRoleRoutes } from './roles.js'
 import { broadcastGuild, serializeGuild } from './guildView.js'
-import { hasChannelPermission } from './permissions.js'
 import { RateLimiter, waitText } from './ratelimit.js'
 import { allowedOrigins, originAllowed } from './origins.js'
 import { registerFileRoutes, registerProfileMediaRoutes, registerUploadRoute, startUploads, uploadLimits } from './uploads.js'
 import { registerDownloadRoutes } from './downloads.js'
+import { botFromToken, registerBotRoutes } from './bots.js'
+import { registerBotApi } from './botApi.js'
+import { forwardToBot, memberJoined, startBotGateway } from './botGateway.js'
+import { createInteractions } from './interactions.js'
 
 const PORT = Number(process.env.PORT ?? 3001)
 
@@ -82,10 +85,17 @@ const badges = createBadges(io, userChanged)
 /** Разослать сервер всем участникам — каждому свою версию: каналы и права у всех разные (guildView.ts) */
 const emitGuild = (guild: store.Guild) => broadcastGuild(io, guild)
 
-/** Событие нескольким людям сразу. Пустой список не шлём: io.to([]) разослал бы событие вообще всем */
+/**
+ * Событие нескольким людям сразу. Пустой список не шлём: io.to([]) разослал бы событие вообще всем.
+ * Ботам — не как людям: в их gateway уходят только сообщения (с учётом «Читать все сообщения», см. botGateway.ts)
+ */
 function emitTo(userIds: string[], event: string, payload: unknown, except?: Socket) {
-  if (!userIds.length) return
-  const rooms = userIds.map((id) => `user:${id}`)
+  const rooms: string[] = []
+  for (const id of userIds) {
+    if (store.isBot(id)) forwardToBot(io, id, event, payload)
+    else rooms.push(`user:${id}`)
+  }
+  if (!rooms.length) return
   ;(except ? except.to(rooms) : io.to(rooms)).emit(event, payload)
 }
 
@@ -143,12 +153,14 @@ function befriend(a: string, b: string) {
   badges.syncId(b)
 }
 
-/** Может ли `fromId` писать в личку человеку `to` с учётом его настроек приватности */
+/** Может ли `fromId` писать в личку человеку `to` с учётом его настроек приватности. Боту в личку не пишут */
 const canWriteDm = (fromId: string, to: store.User, dmId?: string) =>
-  store.areFriends(fromId, to.id) ||
-  (to.privacy.dms === 'servers' && store.shareGuild(fromId, to.id)) ||
-  // сам начал переписку — значит, ответить ему можно
-  (dmId !== undefined && store.hasWritten(dmId, to.id))
+  !to.bot &&
+  !store.isBot(fromId) &&
+  (store.areFriends(fromId, to.id) ||
+    (to.privacy.dms === 'servers' && store.shareGuild(fromId, to.id)) ||
+    // сам начал переписку — значит, ответить ему можно
+    (dmId !== undefined && store.hasWritten(dmId, to.id)))
 
 /** Собеседник в 1:1 личке */
 const otherIn = (dm: store.Dm, userId: string) => store.findUser(dm.memberIds.find((id) => id !== userId) ?? '')
@@ -192,6 +204,19 @@ function presenceMap() {
 }
 
 const broadcastPresence = () => io.emit('presence', presenceMap())
+
+/** Бот подключился к gateway / отключился: у людей он «в сети», пока подключён (рассылаем, только если это поменялось) */
+function botOnline(botId: string) {
+  const n = (socketCount.get(botId) ?? 0) + 1
+  socketCount.set(botId, n)
+  if (n === 1) broadcastPresence()
+}
+function botOffline(botId: string) {
+  const left = (socketCount.get(botId) ?? 1) - 1
+  if (left > 0) return void socketCount.set(botId, left)
+  socketCount.delete(botId)
+  broadcastPresence()
+}
 
 // Значки за стаж приходят и тем, кто просто держит приложение открытым (без новых сообщений и переподключений)
 setInterval(() => {
@@ -303,8 +328,11 @@ app.post('/api/auth/register/verify', (req, res) => {
   if (store.findUserByName(d.username)) return fail(res, 409, 'Пока ты вводил код, этот логин заняли — начни заново с другим')
 
   const user = store.createUser(d)
-  // Сообщаем всем на общем сервере, что пришёл новый человек
-  for (const guild of store.guildsOf(user.id)) emitGuild(guild)
+  // Сообщаем всем на общем сервере, что пришёл новый человек (и его ботам)
+  for (const guild of store.guildsOf(user.id)) {
+    emitGuild(guild)
+    memberJoined(io, guild, user)
+  }
   res.json({ token: signToken(user), user: selfUser(user) })
 })
 
@@ -320,6 +348,8 @@ app.post('/api/auth/login', async (req, res) => {
   if (wait) return tooMany(res, wait, `Слишком много неудачных попыток входа — попробуй ${waitText(wait)}`)
 
   const user = id.includes('@') ? store.findUserByEmail(id) : store.findUserByName(id)
+  // у бота нет пароля: войти под ним в приложение нельзя (его программа ходит в Bot API по токену)
+  if (user?.bot) return fail(res, 403, 'Это бот — войти под ним нельзя. Боты подключаются по токену (Bot API)')
   if (!user || typeof password !== 'string' || !(await checkPassword(password, user.passwordHash))) {
     loginFailsByNameIp.hit(pairKey)
     loginFailsByName.hit(nameKey)
@@ -340,7 +370,8 @@ app.post('/api/auth/reset', async (req, res) => {
   // лимит одинаковый и для чужих адресов — чтобы по нему нельзя было узнать, есть ли аккаунт
   if (!cooldownLeft(key) && !allowCodeMail(req, res)) return
   const user = store.findUserByEmail(email)
-  if (!user) return res.json({ email, resendIn: RESEND_AFTER / 1000 })
+  // у ботов почты нет; на всякий случай — и сброса пароля тоже
+  if (!user || user.bot) return res.json({ email, resendIn: RESEND_AFTER / 1000 })
   const { code, resendIn } = issueCode(key, { userId: user.id })
   const sent = await mailCode(email, code, 'reset')
   res.json({ email, resendIn, ...sent })
@@ -354,7 +385,7 @@ app.post('/api/auth/reset/verify', async (req, res) => {
   const check = checkCode<{ userId: string }>(`reset:${email}`, req.body?.code)
   if (!check.ok) return fail(res, 400, check.error)
   const user = store.findUser(check.data.userId)
-  if (!user) return fail(res, 404, 'Аккаунт не найден')
+  if (!user || user.bot) return fail(res, 404, 'Аккаунт не найден')
   if (user.banned) return fail(res, 403, 'Аккаунт заблокирован')
   store.updateUser(user, { passwordHash: await hashPassword(req.body.password), tokenVersion: user.tokenVersion + 1 })
   void kickStaleSockets(user)
@@ -511,10 +542,12 @@ app.post('/api/guilds', requireAuth, (req, res) => {
 
 app.post('/api/guilds/:id/join', requireAuth, (req, res) => {
   const { user } = req as AuthedRequest
+  const already = Boolean(store.findGuild(String(req.params.id))?.memberIds.includes(user.id))
   const guild = store.joinGuild(String(req.params.id), user.id)
   if (!guild) return fail(res, 404, 'Сервер не найден — проверь код приглашения')
   io.in(`user:${user.id}`).socketsJoin(`guild:${guild.id}`)
   emitGuild(guild)
+  if (!already) memberJoined(io, guild, user)
   voice.sendRooms(
     user.id,
     guild.channels.filter((c) => c.type === 'voice').map((c) => c.id),
@@ -530,6 +563,7 @@ app.post('/api/friends', requireAuth, (req, res) => {
   const target = username ? store.findUserByName(username) : undefined
   if (!target) return fail(res, 404, `Пользователь «${username}» не найден — проверь логин`)
   if (target.id === user.id) return fail(res, 400, 'Себя добавить не получится 🙂')
+  if (target.bot) return fail(res, 403, `${target.displayName} — бот: ботов в друзья не добавляют`)
 
   const existing = store.relationBetween(user.id, target.id)
   if (existing?.state === 'friends') return fail(res, 409, `Вы с ${target.displayName} уже друзья`)
@@ -552,7 +586,7 @@ app.post('/api/friends/:userId/accept', requireAuth, (req, res) => {
   const { user } = req as AuthedRequest
   const otherId = String(req.params.userId)
   const relation = store.relationBetween(user.id, otherId)
-  if (!relation || relation.state !== 'pending' || relation.to !== user.id) return fail(res, 404, 'Заявка не найдена')
+  if (!relation || relation.state !== 'pending' || relation.to !== user.id || store.isBot(otherId)) return fail(res, 404, 'Заявка не найдена')
   store.acceptRelation(relation)
   befriend(user.id, otherId)
   emitFriends(user.id, otherId)
@@ -577,6 +611,7 @@ app.post('/api/dms', requireAuth, (req, res) => {
   const { user } = req as AuthedRequest
   const target = typeof req.body?.userId === 'string' ? store.findUser(req.body.userId) : undefined
   if (!target || target.id === user.id) return fail(res, 404, 'Пользователь не найден')
+  if (target.bot) return fail(res, 403, `${target.displayName} — бот: в личку ботам не пишут, зови его на сервере`)
   if (!canWriteDm(user.id, target)) {
     return fail(
       res,
@@ -600,21 +635,13 @@ app.get('/api/channels/:id/messages', requireAuth, (req, res) => {
 /** Удалить сообщение: своё — всегда, чужое — с правом MANAGE_MESSAGES в канале, админ приложения — любое */
 app.delete('/api/messages/:id', requireAuth, (req, res) => {
   const { user } = req as AuthedRequest
-  const message = store.findMessage(String(req.params.id))
-  const access = message ? store.locateChannel(message.channelId) : undefined
-  const admin = store.isAdmin(user)
-  if (!message || !access || (!admin && !store.canSee(access, user.id))) return fail(res, 404, 'Сообщение не найдено')
-  const own = message.authorId === user.id
-  const moderator = access.kind === 'guild' && hasChannelPermission(access.guild, access.channel, user.id, 'MANAGE_MESSAGES')
-  if (!own && !moderator && !admin) {
-    return fail(res, 403, message.authorId === store.SYSTEM_AUTHOR ? 'Служебные сообщения удаляют только модераторы' : 'Нет права удалять чужие сообщения')
-  }
-  store.deleteMessage(message)
-  emitTo(store.viewersOf(access), 'message:deleted', { id: message.id, channelId: message.channelId })
+  // те же проверки, что и у Bot API (messages.ts)
+  const result = messages.remove(user.id, String(req.params.id), store.isAdmin(user))
+  if ('error' in result) return fail(res, result.status, result.error)
   res.json({ ok: true })
 })
 
-registerGuildRoutes(app, { io, voice, fail, emitGuild })
+const { dropMember } = registerGuildRoutes(app, { io, voice, fail, emitGuild })
 registerRoleRoutes(app, { voice, fail, emitGuild })
 registerGroupRoutes(app, { io, voice, fail, dmView, systemMessage, badges })
 registerAdminRoutes(app, { io, voice, badges, fail, changed: userChanged, kickStaleSockets, isOnline: (id) => (socketCount.get(id) ?? 0) > 0 })
@@ -622,6 +649,12 @@ registerAdminRoutes(app, { io, voice, badges, fail, changed: userChanged, kickSt
 registerFileRoutes(app)
 registerProfileMediaRoutes(app, { fail, changed: userChanged, selfUser })
 startUploads()
+
+// --- боты (docs/BOTS.md): «Мои боты» и боты на сервере — токеном человека; Bot API и gateway — токеном бота ---
+registerBotRoutes(app, { io, fail, emitGuild, changed: userChanged, dropMember })
+registerBotApi(app, { io, messages, voice, emitGuild, emitTo, dropMember })
+startBotGateway(io, { authenticate: botFromToken, online: botOnline, offline: botOffline })
+const interactions = createInteractions({ io, messages })
 // приложение для Windows: /download/Nuntius-Setup.exe и обновления — тоже до отдачи клиента
 registerDownloadRoutes(app)
 
@@ -666,7 +699,8 @@ if (existsSync(clientDist)) {
 
 io.use((socket, next) => {
   const user = userFromToken(socket.handshake.auth?.token)
-  if (!user) return next(new Error('unauthorized'))
+  // боты подключаются только к /bot (botGateway.ts): события людей им недоступны
+  if (!user || user.bot) return next(new Error('unauthorized'))
   socket.data.userId = user.id
   socket.data.tokenVersion = user.tokenVersion
   next()
@@ -693,6 +727,8 @@ io.on('connection', (socket) => {
 
   // отправка, ответы, реакции, правка и пересылка — messages.ts
   messages.attach(socket, userId)
+  // слэш-команды ботов (command:run) — interactions.ts
+  interactions.attach(socket, userId)
 
   // «Ты тут?» — клиент проверяет, жива ли связь (вернулся из фона, сменилась сеть)
   on(socket, 'alive', (_payload: unknown, ack?: unknown) => reply(ack)({ ok: true }))

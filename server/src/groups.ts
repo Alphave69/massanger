@@ -38,6 +38,7 @@ export function registerGroupRoutes(app: Express, { io, voice, fail, dmView, sys
   function notFriendsProblem(userId: string, ids: string[]) {
     for (const id of ids) {
       if (!store.findUser(id)) return 'Пользователь не найден'
+      if (store.isBot(id)) return `${nameOf(id)} — бот: ботов в группы не добавляют`
       if (!store.areFriends(userId, id)) return `${nameOf(id)} не у тебя в друзьях — в группу можно добавлять только друзей`
     }
     return null

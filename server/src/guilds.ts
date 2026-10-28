@@ -5,6 +5,7 @@ import * as store from './store.js'
 import type { Voice } from './voice.js'
 import { canKick, canView, hasGuildPermission, noPermission, type Permission } from './permissions.js'
 import { serializeGuild } from './guildView.js'
+import { botLeft, guildGone, memberLeft } from './botGateway.js'
 
 /**
  * Управление сервером: название, каналы, участники, удаление.
@@ -63,19 +64,26 @@ export function channelFor(guild: store.Guild, req: Request, res: Response, fail
 /** Удалить сервер целиком: всех из голоса, сообщения, и сказать участникам (by — кто удалил) */
 export function destroyGuild(io: Server, voice: Voice, guild: store.Guild, by?: string) {
   for (const id of voiceIds(guild)) voice.closeRoom(id, by)
+  guildGone(io, guild)
   store.deleteGuild(guild)
   io.to(`guild:${guild.id}`).emit('guild:removed', { guildId: guild.id, reason: 'deleted', name: guild.name, by })
   io.in(`guild:${guild.id}`).socketsLeave(`guild:${guild.id}`)
 }
 
 export function registerGuildRoutes(app: Express, { io, voice, fail, emitGuild }: Deps) {
-  /** Убрать человека с сервера: из голоса, из комнаты сокетов, из списка — и сообщить ему */
+  /**
+   * Убрать человека с сервера: из голоса, из комнаты сокетов, из списка — и сообщить ему.
+   * Бот уходит вместе со своей ролью (store.removeGuildMember) и получает guild:leave; ушёл человек — member:remove ботам
+   */
   function dropMember(guild: store.Guild, userId: string, reason: 'left' | 'kicked') {
+    const bot = store.isBot(userId)
     voice.kickFrom(userId, voiceIds(guild), reason === 'left' ? 'left' : 'removed')
     store.removeGuildMember(guild, userId)
     io.in(`user:${userId}`).socketsLeave(`guild:${guild.id}`)
     io.to(`user:${userId}`).emit('guild:removed', { guildId: guild.id, reason, name: guild.name })
     emitGuild(guild)
+    if (bot) botLeft(io, userId, guild.id)
+    else memberLeft(io, guild, userId)
   }
 
   const userOf = (req: Request) => (req as AuthedRequest).user
@@ -176,4 +184,6 @@ export function registerGuildRoutes(app: Express, { io, voice, fail, emitGuild }
     emitGuild(guild)
     res.json({ guild: serializeGuild(guild, user.id) })
   })
+
+  return { dropMember }
 }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { canView, DEFAULT_EVERYONE, isPermission, type Permission } from './permissions.js'
+import { canView, DEFAULT_EVERYONE, isPermission, normalizePositions, setBotCheck, type Permission } from './permissions.js'
 
 // Простое хранилище в JSON-файле. Для компании друзей хватит с запасом;
 // когда понадобится — заменим на SQLite/Postgres, не трогая остальной код.
@@ -90,6 +90,49 @@ export interface User {
   banner: string | null
   /** Цвет профиля ('#rrggbb') — лёгкий оттенок карточки; null — без цвета */
   accent: string | null
+
+  /** Есть только у ботов (см. docs/BOTS.md): у бота нет почты и пароля, войти в приложение он не может */
+  bot?: BotInfo
+}
+
+// --- боты ---
+
+export const BOT_OPTION_TYPES = ['string', 'integer', 'number', 'boolean', 'user', 'channel', 'role'] as const
+export type BotOptionType = (typeof BOT_OPTION_TYPES)[number]
+
+export interface BotCommandOption {
+  name: string
+  description: string
+  type: BotOptionType
+  required: boolean
+}
+
+/** Слэш-команда, которую бот сам зарегистрировал (PUT /api/bot/v1/commands) */
+export interface BotCommand {
+  name: string
+  description: string
+  options: BotCommandOption[]
+}
+
+export interface BotInfo {
+  ownerId: string
+  /** SHA-256 (hex) секрета из токена; сам токен не храним. '' — токена нет */
+  tokenHash: string
+  description: string
+  /** Добавить на свой сервер может кто угодно (иначе — только владелец бота) */
+  public: boolean
+  commands: BotCommand[]
+  createdAt: number
+  /** Бота удалил владелец: запись остаётся, чтобы у старых сообщений был автор */
+  deletedAt?: number
+}
+
+/** Бот на сервере: его роль и галочка «Читать все сообщения» */
+export interface GuildBot {
+  roleId: string
+  readMessages: boolean
+  addedBy: string
+  addedAt: number
 }
 
 /** Исключения для роли в конкретном канале */
@@ -118,6 +161,8 @@ export interface Role {
   permissions: Permission[]
   /** Чем больше, тем выше роль (у @everyone — 0) */
   position: number
+  /** Роль бота (id бота): её нельзя удалить, выдать другим и дать ей «Администратора» */
+  managed?: string
 }
 
 export interface Guild {
@@ -133,6 +178,8 @@ export interface Guild {
   roles: Role[]
   /** id участника → id его ролей (кроме @everyone) */
   memberRoles: Record<string, string[]>
+  /** Боты на сервере: id бота → его роль и настройки */
+  bots?: Record<string, GuildBot>
 }
 
 /** Связь между двумя людьми: заявка в друзья или уже дружба */
@@ -195,6 +242,13 @@ export interface Message {
   mentions?: Mentions
   /** Прикреплённые файлы (снимок на момент отправки; пересылка ссылается на те же файлы) */
   attachments?: Attachment[]
+  /** Ответ бота на слэш-команду: кто её вызвал и какую */
+  interaction?: MessageInteraction
+}
+
+export interface MessageInteraction {
+  userId: string
+  command: string
 }
 
 /** Упоминания в сообщении. here — кто был в сети, когда написали @here */
@@ -360,8 +414,14 @@ if (!data.migrations.includes('attach-files')) {
 {
   const written = new Map<string, number>()
   for (const m of data.messages) written.set(m.authorId, (written.get(m.authorId) ?? 0) + 1)
-  for (const u of data.users) u.stats.messages = Math.max(u.stats.messages, written.get(u.id) ?? 0)
+  for (const u of data.users) if (!u.bot) u.stats.messages = Math.max(u.stats.messages, written.get(u.id) ?? 0)
 }
+
+/** id всех ботов — чтобы на каждом событии не искать пользователя по списку */
+const botIds = new Set(data.users.filter((u) => u.bot).map((u) => u.id))
+export const isBot = (userId: string) => botIds.has(userId)
+// права ботов считает permissions.ts: «Администратором» бот не бывает никогда
+setBotCheck(isBot)
 
 export const id = () => randomUUID()
 
@@ -390,6 +450,8 @@ export function publicUser(u: User) {
     badges: Object.entries(u.badges)
       .map(([id, at]) => ({ id, at }))
       .sort((a, b) => badgeRank(b.id) - badgeRank(a.id) || a.at - b.at),
+    /** Приложение рисует значок «БОТ» */
+    ...(u.bot ? { bot: true as const } : {}),
   }
 }
 export type PublicUser = ReturnType<typeof publicUser>
@@ -403,8 +465,9 @@ export const findUser = (userId: string) => data.users.find((u) => u.id === user
 
 export const findUserByEmail = (email: string) => data.users.find((u) => u.email === email.trim().toLowerCase())
 
-export function createUser(u: Pick<User, 'username' | 'displayName' | 'passwordHash' | 'email'>): User {
-  const user: User = {
+/** Новая запись пользователя со всеми полями по умолчанию (человек или бот) */
+function blankUser(u: Pick<User, 'username' | 'displayName' | 'passwordHash' | 'email'>): User {
+  return {
     ...u,
     id: id(),
     createdAt: Date.now(),
@@ -425,6 +488,10 @@ export function createUser(u: Pick<User, 'username' | 'displayName' | 'passwordH
     banner: null,
     accent: null,
   }
+}
+
+export function createUser(u: Pick<User, 'username' | 'displayName' | 'passwordHash' | 'email'>): User {
+  const user = blankUser(u)
   data.users.push(user)
   // Все новые пользователи сразу попадают на общий сервер
   ensureLobby(user.id).memberIds.push(user.id)
@@ -458,6 +525,58 @@ export type UserPatch = Partial<
 export function updateUser(user: User, patch: UserPatch) {
   Object.assign(user, patch)
   save()
+}
+
+// --- боты ---
+
+const TRANSLIT: Record<string, string> = Object.fromEntries(
+  'а:a б:b в:v г:g д:d е:e ё:e ж:zh з:z и:i й:y к:k л:l м:m н:n о:o п:p р:r с:s т:t у:u ф:f х:h ц:c ч:ch ш:sh щ:sch ъ: ы:y ь: э:e ю:yu я:ya'
+    .split(' ')
+    .map((pair) => pair.split(':')),
+)
+
+/** Логин бота из имени: «Кубик» → kubik_bot, занят — kubik2_bot, kubik3_bot… */
+function botUsername(name: string) {
+  const slug =
+    [...name.toLowerCase()]
+      .map((ch) => TRANSLIT[ch] ?? ch)
+      .join('')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 24)
+      .replace(/_+$/, '') || 'bot'
+  for (let n = 1; ; n++) {
+    const username = `${slug}${n > 1 ? n : ''}_bot`
+    if (!findUserByName(username)) return username
+  }
+}
+
+/** Новый бот: без почты и пароля, не на общем сервере. Токен выдаёт bots.ts */
+export function createBot(ownerId: string, name: string): User {
+  const user = blankUser({ username: botUsername(name), displayName: name, passwordHash: '', email: null })
+  user.privacy = { dms: 'friends', friendRequests: 'nobody' }
+  user.privileges = { createServers: false, createGroups: false }
+  user.bot = { ownerId, tokenHash: '', description: '', public: false, commands: [], createdAt: user.createdAt }
+  data.users.push(user)
+  botIds.add(user.id)
+  save()
+  return user
+}
+
+/** Живые (не удалённые) боты человека */
+export const botsOf = (ownerId: string) => data.users.filter((u) => u.bot && u.bot.ownerId === ownerId && !u.bot.deletedAt)
+
+/**
+ * Удалить бота: со всех серверов (вместе с его ролями), токен — недействителен.
+ * Саму запись оставляем (помеченной), чтобы у его старых сообщений был автор. Возвращает серверы, где он был
+ */
+export function deleteBot(bot: User): Guild[] {
+  const guilds = data.guilds.filter((g) => g.memberIds.includes(bot.id) || g.bots?.[bot.id])
+  for (const guild of guilds) removeGuildMember(guild, bot.id)
+  if (bot.bot) Object.assign(bot.bot, { tokenHash: '', commands: [], public: false, deletedAt: Date.now() })
+  bot.banned = true
+  save()
+  return guilds
 }
 
 // --- guilds ---
@@ -543,6 +662,25 @@ export function removeChannel(guild: Guild, channelId: string) {
 export function removeGuildMember(guild: Guild, userId: string) {
   guild.memberIds = guild.memberIds.filter((id) => id !== userId)
   delete guild.memberRoles[userId]
+  // бот уходит вместе со своей ролью
+  if (guild.bots?.[userId]) {
+    delete guild.bots[userId]
+    if (!Object.keys(guild.bots).length) delete guild.bots
+  }
+  for (const role of guild.roles.filter((r) => r.managed === userId)) removeRole(guild, role)
+  save()
+}
+
+/** Удалить роль: вместе с ней уходят её выдачи и исключения в каналах */
+export function removeRole(guild: Guild, role: Role) {
+  guild.roles = guild.roles.filter((r) => r !== role)
+  for (const [userId, ids] of Object.entries(guild.memberRoles)) {
+    const left = ids.filter((id) => id !== role.id)
+    if (left.length) guild.memberRoles[userId] = left
+    else delete guild.memberRoles[userId]
+  }
+  for (const channel of guild.channels) delete channel.overrides[role.id]
+  normalizePositions(guild)
   save()
 }
 
@@ -645,6 +783,14 @@ export function messagesIn(channelId: string, limit = 150): Message[] {
   return data.messages.filter((m) => m.channelId === channelId).slice(-limit)
 }
 
+/** До limit сообщений канала перед сообщением beforeId (без него — последние); новые в конце. undefined — beforeId не из этого канала */
+export function messagesBefore(channelId: string, limit: number, beforeId?: string): Message[] | undefined {
+  const list = data.messages.filter((m) => m.channelId === channelId)
+  const end = beforeId === undefined ? list.length : list.findIndex((m) => m.id === beforeId)
+  if (end < 0) return undefined
+  return list.slice(Math.max(0, end - limit), end)
+}
+
 /** Автор служебных сообщений («теперь вы друзья» и т.п.) */
 export const SYSTEM_AUTHOR = 'system'
 
@@ -663,7 +809,7 @@ export function addMessage(
   authorId: string,
   content: string,
   flavor?: MessageFlavor,
-  extra: Pick<Message, 'replyTo' | 'forwarded' | 'mentions'> = {},
+  extra: Pick<Message, 'replyTo' | 'forwarded' | 'mentions' | 'interaction'> = {},
 ): Message {
   const message: Message = {
     id: id(),
@@ -675,6 +821,7 @@ export function addMessage(
     ...(extra.replyTo ? { replyTo: extra.replyTo } : {}),
     ...(extra.forwarded ? { forwarded: extra.forwarded } : {}),
     ...(extra.mentions ? { mentions: extra.mentions } : {}),
+    ...(extra.interaction ? { interaction: extra.interaction } : {}),
   }
   data.messages.push(message)
   const dm = findDm(channelId)
@@ -814,22 +961,33 @@ function releaseFiles(messages: Message[]) {
 
 export const allUsers = () => data.users
 
-/** Порядковый номер регистрации: 1 — самый первый человек в Nuntius */
-export const userNumber = (userId: string) => data.users.findIndex((u) => u.id === userId) + 1
+/** Порядковый номер регистрации: 1 — самый первый человек в Nuntius. Боты номера не занимают (у них 0) */
+export function userNumber(userId: string) {
+  let n = 0
+  for (const u of data.users) {
+    if (u.bot) continue
+    n++
+    if (u.id === userId) return n
+  }
+  return 0
+}
 
 /**
  * Владелец приложения: логин из NUNTIUS_OWNER в .env, иначе — самый первый зарегистрированный.
  * Он всегда админ, и снять это нельзя.
  */
 export function isAppOwner(user: User) {
+  if (user.bot) return false
   const owner = process.env.NUNTIUS_OWNER?.trim().replace(/^@/, '').toLowerCase()
-  return owner ? user.username.toLowerCase() === owner : data.users[0]?.id === user.id
+  return owner ? user.username.toLowerCase() === owner : data.users.find((u) => !u.bot)?.id === user.id
 }
 
-export const isAdmin = (user: User) => user.admin || isAppOwner(user)
+/** Админ приложения; бот — никогда */
+export const isAdmin = (user: User) => !user.bot && (user.admin || isAppOwner(user))
 
 export const counts = () => ({
-  users: data.users.length,
+  users: data.users.length - botIds.size,
+  bots: botIds.size,
   guilds: data.guilds.length,
   groups: data.dms.filter((d) => d.kind === 'group').length,
   dms: data.dms.filter((d) => d.kind === 'dm').length,

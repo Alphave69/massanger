@@ -193,7 +193,8 @@ export function createBadges(io: Server, changed: (user: store.User) => void) {
    */
   function give(user: store.User, id: string, byAdmin = false) {
     const badge = byId.get(id)
-    if (!badge || user.badges[id]) return false
+    // ботам значки не положены — ни сами, ни от админа
+    if (!badge || user.badges[id] || user.bot) return false
     if (!byAdmin && user.revokedBadges?.includes(id)) return false
     const at = Date.now()
     user.badges[id] = at
@@ -210,6 +211,7 @@ export function createBadges(io: Server, changed: (user: store.User) => void) {
 
   /** Всё, что можно проверить по сохранённому состоянию */
   function sync(user: store.User) {
+    if (user.bot) return
     const want: string[] = []
     if (user.createdAt < betaUntil()) want.push('beta')
     const n = store.userNumber(user.id)
@@ -241,9 +243,10 @@ export function createBadges(io: Server, changed: (user: store.User) => void) {
     if (user) finish(user, give(user, id))
   }
 
+  /** Счётчики и значки — только людям: у ботов их нет */
   const withUser = (userId: string, fn: (u: store.User) => void) => {
     const user = store.findUser(userId)
-    if (user) fn(user)
+    if (user && !user.bot) fn(user)
   }
 
   return {
@@ -253,6 +256,7 @@ export function createBadges(io: Server, changed: (user: store.User) => void) {
 
     /** Отправил сообщение: счётчик и «время суток» по его часовому поясу */
     onMessage(user: store.User, at: number) {
+      if (user.bot) return
       user.stats.messages++
       const t = localTime(user.tz, at)
       const extra: string[] = []
@@ -291,7 +295,7 @@ export function createBadges(io: Server, changed: (user: store.User) => void) {
      */
     findEgg(user: store.User, id: string, server = false): { isNew: boolean; egg: FoundEgg } | null {
       const egg = EGGS.find((e) => e.id === id)
-      if (!egg) return null
+      if (!egg || user.bot) return null
       if (user.eggs[id]) return { isNew: false, egg: { ...egg, at: user.eggs[id] } }
       const at = Date.now()
       user.eggs[id] = at
@@ -304,7 +308,7 @@ export function createBadges(io: Server, changed: (user: store.User) => void) {
 
     /** Админ выдал / забрал значок. Забранный автоматический значок помечаем — sync его больше не вернёт */
     grant(user: store.User, id: string) {
-      if (!byId.has(id)) return false
+      if (!byId.has(id) || user.bot) return false
       if (user.revokedBadges?.includes(id)) {
         user.revokedBadges = user.revokedBadges.filter((x) => x !== id)
         store.persist()
@@ -340,7 +344,8 @@ export function createBadges(io: Server, changed: (user: store.User) => void) {
 
     /** Каталог для человека: секретные неполученные — «???», плюс редкость и его прогресс */
     catalogFor(user: store.User) {
-      const users = store.allUsers()
+      // редкость значка считаем среди людей
+      const users = store.allUsers().filter((u) => !u.bot)
       const holders: Record<string, number> = {}
       for (const u of users) for (const id of Object.keys(u.badges)) holders[id] = (holders[id] ?? 0) + 1
       const badges = BADGES.map((b) =>

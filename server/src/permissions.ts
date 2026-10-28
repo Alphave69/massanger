@@ -44,6 +44,12 @@ export const isChannelPermission = (p: unknown): p is Permission => isPermission
 
 const all = () => new Set<Permission>(PERMISSIONS)
 
+/** Бот ли это (ставит store.ts — отсюда store не импортируем) */
+let isBotUser: (userId: string) => boolean = () => false
+export const setBotCheck = (fn: (userId: string) => boolean) => {
+  isBotUser = fn
+}
+
 /** Набор прав → массив в каноническом порядке (для ответа клиенту) */
 export const permList = (perms: Iterable<Permission>): Permission[] => {
   const set = new Set(perms)
@@ -93,6 +99,11 @@ export function guildPermissions(guild: Guild, userId: string): Set<Permission> 
   if (!guild.memberIds.includes(userId)) return new Set()
   const out = new Set<Permission>(everyoneOf(guild)?.permissions ?? [])
   for (const role of rolesOf(guild, userId)) for (const p of role.permissions) out.add(p)
+  // «Администратором» бот не бывает никогда — даже если это право как-то оказалось у его роли или у @everyone
+  if (guild.bots?.[userId] || isBotUser(userId)) {
+    out.delete('ADMINISTRATOR')
+    return out
+  }
   return out.has('ADMINISTRATOR') ? all() : out
 }
 

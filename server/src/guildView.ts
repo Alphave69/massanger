@@ -18,6 +18,8 @@ function sharedPart(guild: store.Guild) {
     /** Сверху вниз, @everyone — последней */
     roles: sortedRoles(guild),
     memberRoles: guild.memberRoles,
+    /** Боты сервера и их слэш-команды — для подсказок «/» в композере */
+    bots: Object.entries(guild.bots ?? {}).map(([id, b]) => ({ id, commands: store.findUser(id)?.bot?.commands ?? [], readMessages: b.readMessages })),
   }
 }
 

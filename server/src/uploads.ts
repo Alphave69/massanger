@@ -636,34 +636,52 @@ interface ProfileDeps {
   selfUser: (u: store.User) => unknown
 }
 
+export type ProfileSlot = 'avatar' | 'banner'
+
+/**
+ * Поставить загруженную картинку аватаркой или баннером: человеку себе — или владельцу его боту.
+ * Картинка — только своя (ownerId) и ещё ни к чему не прикреплённая, лимиты одни на всех.
+ * Возвращает ошибку { status, error } или null — поставили
+ */
+export function setProfileImage(target: store.User, slot: ProfileSlot, uploadId: unknown, ownerId: string): { status: number; error: string } | null {
+  const max = slot === 'avatar' ? AVATAR_MAX : BANNER_MAX
+  const upload = typeof uploadId === 'string' ? store.findUpload(uploadId) : undefined
+  if (!upload || upload.ownerId !== ownerId || upload.attachedTo) return { status: 404, error: 'Картинка не найдена — загрузи её ещё раз' }
+  if (upload.kind !== 'image') return { status: 400, error: 'Нужна картинка: PNG, JPEG, GIF или WebP' }
+  if (upload.size > max) return { status: 413, error: `Слишком большая картинка — максимум ${mb(max)}` }
+  // её рисуют у всех и везде: огромную по точкам (даже лёгкую) не ставим
+  const box = PROFILE_PIXELS[slot]
+  if (!upload.width || !upload.height || upload.width > box.w || upload.height > box.h) {
+    return { status: 413, error: `Слишком большая картинка по размеру — до ${box.w}×${box.h} точек` }
+  }
+  const old = target[slot]
+  store.markUpload(upload, `${slot}:${target.id}`)
+  store.updateUser(target, { [slot]: store.fileUrl(upload) })
+  const oldId = store.uploadIdOf(old)
+  if (oldId) releaseUploads([oldId])
+  return null
+}
+
+/** Убрать аватарку или баннер (файл удалится, если на него больше никто не ссылается) */
+export function clearProfileImage(target: store.User, slot: ProfileSlot) {
+  const oldId = store.uploadIdOf(target[slot])
+  store.updateUser(target, { [slot]: null })
+  if (oldId) releaseUploads([oldId])
+}
+
 /** POST /api/me/avatar|banner { uploadId } — поставить загруженную картинку; DELETE — убрать */
 export function registerProfileMediaRoutes(app: Express, { fail, changed, selfUser }: ProfileDeps) {
   for (const slot of ['avatar', 'banner'] as const) {
-    const max = slot === 'avatar' ? AVATAR_MAX : BANNER_MAX
     app.post(`/api/me/${slot}`, requireAuth, (req, res) => {
       const { user } = req as AuthedRequest
-      const upload = typeof req.body?.uploadId === 'string' ? store.findUpload(req.body.uploadId) : undefined
-      if (!upload || upload.ownerId !== user.id || upload.attachedTo) return fail(res, 404, 'Картинка не найдена — загрузи её ещё раз')
-      if (upload.kind !== 'image') return fail(res, 400, 'Нужна картинка: PNG, JPEG, GIF или WebP')
-      if (upload.size > max) return fail(res, 413, `Слишком большая картинка — максимум ${mb(max)}`)
-      // её рисуют у всех и везде: огромную по точкам (даже лёгкую) не ставим
-      const box = PROFILE_PIXELS[slot]
-      if (!upload.width || !upload.height || upload.width > box.w || upload.height > box.h) {
-        return fail(res, 413, `Слишком большая картинка по размеру — до ${box.w}×${box.h} точек`)
-      }
-      const old = user[slot]
-      store.markUpload(upload, `${slot}:${user.id}`)
-      store.updateUser(user, { [slot]: store.fileUrl(upload) })
-      const oldId = store.uploadIdOf(old)
-      if (oldId) releaseUploads([oldId])
+      const problem = setProfileImage(user, slot, req.body?.uploadId, user.id)
+      if (problem) return fail(res, problem.status, problem.error)
       changed(user)
       res.json({ user: selfUser(user) })
     })
     app.delete(`/api/me/${slot}`, requireAuth, (req, res) => {
       const { user } = req as AuthedRequest
-      const oldId = store.uploadIdOf(user[slot])
-      store.updateUser(user, { [slot]: null })
-      if (oldId) releaseUploads([oldId])
+      clearProfileImage(user, slot)
       changed(user)
       res.json({ user: selfUser(user) })
     })

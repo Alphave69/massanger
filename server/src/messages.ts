@@ -10,6 +10,7 @@ import type { Badges } from './badges.js'
 /**
  * Сообщения в реальном времени: отправить (в том числе ответом), реакции, правка, пересылка.
  * Каждое событие отвечает клиенту (ack): { message } или { error: 'понятный текст' }.
+ * Те же проверки (create / edit / remove / react) использует и Bot API (botApi.ts) — с правами бота.
  */
 
 interface Deps {
@@ -23,7 +24,7 @@ interface Deps {
   isOnline: (userId: string) => boolean
 }
 
-const MAX_LENGTH = 4000
+export const MAX_LENGTH = 4000
 /** Эмодзи-реакция: до 16 символов UTF-16 (хватает и на «семью» из нескольких эмодзи), без пробелов и управляющих символов */
 const MAX_EMOJI = 16
 
@@ -85,6 +86,37 @@ function placeName(access: store.ChannelAccess) {
   return access.dm.kind === 'dm' ? 'личка' : access.dm.name || 'группа'
 }
 
+/** Почему не вышло: текст для человека и код HTTP для Bot API (сокету код не отправляем) */
+export interface Problem {
+  error: string
+  status: number
+  /** «Притормози» — то же, что slowDown() (сокет отдаёт это клиенту как есть) */
+  code?: 'slow_down'
+  retryAfter?: number
+  retryAfterMs?: number
+}
+
+const problem = (status: number, error: string): Problem => ({ error, status })
+const tooFast = (waitMs: number, text?: string): Problem => ({ ...slowDown(waitMs, text), status: 429 })
+
+/** Ответ сокету: без кода HTTP — клиент получает ровно то же, что и раньше */
+const forSocket = ({ status: _status, ...rest }: Problem) => rest
+
+/** Засчитать действие в лимите: null — можно, число — сколько миллисекунд ждать */
+export type Hit = (userId: string) => number | null
+
+/** Новое сообщение — общее для человека (сокет) и бота (Bot API) */
+export interface Draft {
+  channelId: string
+  content: string
+  replyTo?: unknown
+  attachments?: unknown
+  /** /roll, /flip… — только у людей; текст бота уходит как есть */
+  commands?: boolean
+  /** Ответ бота на слэш-команду */
+  interaction?: store.MessageInteraction
+}
+
 export function createMessages({ io, badges, dmView, canWriteDm, emitTo, isOnline }: Deps) {
   /** Собеседник в 1:1 личке */
   const otherIn = (dm: store.Dm, userId: string) => store.findUser(dm.memberIds.find((id) => id !== userId) ?? '')
@@ -121,6 +153,107 @@ export function createMessages({ io, badges, dmView, canWriteDm, emitTo, isOnlin
   /** Сообщение изменилось (реакции, текст) — всем, кто видит канал, целиком */
   const publishUpdate = (access: store.ChannelAccess, message: store.Message) => emitTo(store.viewersOf(access), 'message:update', message)
 
+  const notFound = () => problem(404, 'Сообщение не найдено — возможно, его уже удалили')
+
+  /** Написать: проверки прав, ответ, упоминания (с правами автора), команды — и разослать */
+  function create(userId: string, draft: Draft): { message: store.Message } | Problem {
+    const { channelId } = draft
+    const content = store.snip(draft.content.trim(), MAX_LENGTH)
+    const access = channelId ? store.channelAccess(channelId, userId) : undefined
+    // файлы: можно и без текста
+    const picked = pickUploads(draft.attachments, userId)
+    if ('error' in picked) return problem(400, picked.error)
+    const { files } = picked
+    if (!access) return problem(404, 'Не удалось отправить сообщение')
+    if ((!content && !files.length) || (access.kind === 'guild' && access.channel.type !== 'text')) return problem(400, 'Не удалось отправить сообщение')
+    const why = writeProblem(access, userId)
+    if (why) return problem(403, why)
+    if (files.length && !canAttach(access, userId)) return problem(403, 'Нет прав прикреплять файлы в этом канале')
+    // Ответ: только на сообщение из этого же канала; храним снимок оригинала
+    let replyTo: store.ReplyRef | undefined
+    if (draft.replyTo != null) {
+      const original = store.findMessage(str(draft.replyTo))
+      if (!original || original.channelId !== channelId) return problem(404, 'Сообщение, на которое ты отвечаешь, уже удалено')
+      replyTo = store.replyRef(original)
+    }
+    // Команды: /roll, /flip, /8ball, /me… (с файлами текст — просто подпись)
+    const command = files.length || !draft.commands ? null : runCommand(content)
+    if (command && 'error' in command) return problem(400, command.error)
+    const text = command ? command.content : content
+    const mentions = parseMentions(text, access, userId, { isOnline })
+    const message = store.addMessage(channelId, userId, text, command?.flavor, { replyTo, mentions, interaction: draft.interaction })
+    store.setAttachments(message, files)
+    const author = store.findUser(userId)
+    if (author) {
+      badges.onMessage(author, message.createdAt)
+      if (command) {
+        author.stats.commands++
+        badges.findEgg(author, 'commands', true)
+      }
+    }
+    // серверный канал — только тем, кто его видит; личка — её участникам
+    publish(access, message)
+    return { message }
+  }
+
+  /**
+   * Реакция. toggle — как у человека: повторное нажатие на ту же снимает её;
+   * add / remove — как в Bot API (поставить, если ещё нет; убрать, если стоит)
+   */
+  function react(userId: string, messageId: unknown, rawEmoji: unknown, mode: 'toggle' | 'add' | 'remove', hit: Hit = reactLimit.hit): { message: store.Message } | Problem {
+    const found = visibleMessage(messageId, userId)
+    if (!found) return notFound()
+    const emoji = str(rawEmoji)
+    if (!validEmoji(emoji)) return problem(400, 'Такую реакцию поставить нельзя')
+    const { message, access } = found
+    const wait = hit(userId)
+    if (wait !== null) return tooFast(wait, 'Полегче с реакциями — секундочку')
+    // Снять свою реакцию можно всегда, поставить — только там, где можно писать
+    const removing = Boolean(message.reactions?.[emoji]?.includes(userId))
+    if ((mode === 'add' && removing) || (mode === 'remove' && !removing)) return { message }
+    const why = removing ? null : writeProblem(access, userId)
+    if (why) return problem(403, why === 'Нет прав писать в этом канале' ? 'Нет прав ставить реакции в этом канале' : why)
+    if (store.toggleReaction(message, emoji, userId) === 'limit') return problem(400, `На сообщении уже ${store.MAX_REACTIONS} разных реакций — выбери одну из них`)
+    publishUpdate(access, message)
+    return { message }
+  }
+
+  /** Правка: только своё обычное сообщение (не служебное, не пересланное и не результат команды) */
+  function edit(userId: string, messageId: unknown, rawContent: unknown, hit: Hit = editLimit.hit): { message: store.Message } | Problem {
+    const found = visibleMessage(messageId, userId)
+    if (!found) return notFound()
+    const { message, access } = found
+    if (message.authorId === store.SYSTEM_AUTHOR || message.authorId !== userId) return problem(403, 'Изменять можно только свои сообщения')
+    if (message.forwarded) return problem(400, 'Пересланное сообщение изменить нельзя')
+    if (message.flavor && message.flavor !== 'me') return problem(400, 'Результат команды изменить нельзя')
+    const content = str(rawContent).trim()
+    // у сообщения с файлами подпись можно и стереть
+    if (!content && !message.attachments?.length) return problem(400, 'Сообщение не может быть пустым — его можно удалить')
+    if (content.length > MAX_LENGTH) return problem(400, `Слишком длинно — максимум ${MAX_LENGTH} символов`)
+    if (content !== message.content) {
+      const wait = hit(userId)
+      if (wait !== null) return tooFast(wait, 'Слишком часто правишь — выдохни пару секунд')
+      store.editMessage(message, content, parseMentions(content, access, userId, { isOnline, previous: message.mentions }))
+      publishUpdate(access, message)
+    }
+    return { message }
+  }
+
+  /** Удалить: своё — всегда, чужое — с правом MANAGE_MESSAGES в канале, админ приложения — любое */
+  function remove(userId: string, messageId: unknown, admin = false): { message: store.Message } | Problem {
+    const message = store.findMessage(str(messageId))
+    const access = message ? store.locateChannel(message.channelId) : undefined
+    if (!message || !access || (!admin && !store.canSee(access, userId))) return problem(404, 'Сообщение не найдено')
+    const own = message.authorId === userId
+    const moderator = access.kind === 'guild' && hasChannelPermission(access.guild, access.channel, userId, 'MANAGE_MESSAGES')
+    if (!own && !moderator && !admin) {
+      return problem(403, message.authorId === store.SYSTEM_AUTHOR ? 'Служебные сообщения удаляют только модераторы' : 'Нет права удалять чужие сообщения')
+    }
+    store.deleteMessage(message)
+    emitTo(store.viewersOf(access), 'message:deleted', { id: message.id, channelId: message.channelId })
+    return { message }
+  }
+
   function attach(socket: Socket, userId: string) {
     on(socket, 'message:send', (payload: { channelId?: unknown; content?: unknown; replyTo?: unknown; attachments?: unknown; nonce?: unknown }, ack?: unknown) => {
       const answer = reply(ack)
@@ -139,138 +272,30 @@ export function createMessages({ io, badges, dmView, canWriteDm, emitTo, isOnlin
         answer(slowDown(wait))
         return
       }
-      const channelId = str(payload?.channelId)
-      const content = store.snip(str(payload?.content).trim(), MAX_LENGTH)
-      const access = channelId ? store.channelAccess(channelId, userId) : undefined
-      // файлы: можно и без текста
-      const picked = pickUploads(payload?.attachments, userId)
-      if ('error' in picked) {
-        answer({ error: picked.error })
+      const result = create(userId, {
+        channelId: str(payload?.channelId),
+        content: str(payload?.content),
+        replyTo: payload?.replyTo,
+        attachments: payload?.attachments,
+        commands: true,
+      })
+      if ('error' in result) {
+        answer(forSocket(result))
         return
       }
-      const { files } = picked
-      if ((!content && !files.length) || !access || (access.kind === 'guild' && access.channel.type !== 'text')) {
-        answer({ error: 'Не удалось отправить сообщение' })
-        return
-      }
-      const problem = writeProblem(access, userId)
-      if (problem) {
-        answer({ error: problem })
-        return
-      }
-      if (files.length && !canAttach(access, userId)) {
-        answer({ error: 'Нет прав прикреплять файлы в этом канале' })
-        return
-      }
-      // Ответ: только на сообщение из этого же канала; храним снимок оригинала
-      let replyTo: store.ReplyRef | undefined
-      if (payload?.replyTo != null) {
-        const original = store.findMessage(str(payload.replyTo))
-        if (!original || original.channelId !== channelId) {
-          answer({ error: 'Сообщение, на которое ты отвечаешь, уже удалено' })
-          return
-        }
-        replyTo = store.replyRef(original)
-      }
-      // Команды: /roll, /flip, /8ball, /me… (с файлами текст — просто подпись)
-      const command = files.length ? null : runCommand(content)
-      if (command && 'error' in command) {
-        answer({ error: command.error })
-        return
-      }
-      const text = command ? command.content : content
-      const mentions = parseMentions(text, access, userId, { isOnline })
-      const message = store.addMessage(channelId, userId, text, command?.flavor, { replyTo, mentions })
-      store.setAttachments(message, files)
-      const author = store.findUser(userId)
-      if (author) {
-        badges.onMessage(author, message.createdAt)
-        if (command) {
-          author.stats.commands++
-          badges.findEgg(author, 'commands', true)
-        }
-      }
-      // серверный канал — только тем, кто его видит; личка — её участникам
-      if (nonceKey) rememberNonce(nonceKey, message.id)
-      publish(access, message)
-      answer({ message })
+      if (nonceKey) rememberNonce(nonceKey, result.message.id)
+      answer({ message: result.message })
     })
 
     // Реакция: повторное нажатие на ту же — снимает её
     on(socket, 'message:react', (payload: { messageId?: unknown; emoji?: unknown }, ack?: unknown) => {
-      const answer = reply(ack)
-      const found = visibleMessage(payload?.messageId, userId)
-      if (!found) {
-        answer({ error: 'Сообщение не найдено — возможно, его уже удалили' })
-        return
-      }
-      const emoji = str(payload?.emoji)
-      if (!validEmoji(emoji)) {
-        answer({ error: 'Такую реакцию поставить нельзя' })
-        return
-      }
-      const { message, access } = found
-      const wait = reactLimit.hit(userId)
-      if (wait !== null) {
-        answer(slowDown(wait, 'Полегче с реакциями — секундочку'))
-        return
-      }
-      // Снять свою реакцию можно всегда, поставить — только там, где можно писать
-      const removing = Boolean(message.reactions?.[emoji]?.includes(userId))
-      const problem = removing ? null : writeProblem(access, userId)
-      if (problem) {
-        answer({ error: problem === 'Нет прав писать в этом канале' ? 'Нет прав ставить реакции в этом канале' : problem })
-        return
-      }
-      if (store.toggleReaction(message, emoji, userId) === 'limit') {
-        answer({ error: `На сообщении уже ${store.MAX_REACTIONS} разных реакций — выбери одну из них` })
-        return
-      }
-      publishUpdate(access, message)
-      answer({ message })
+      const result = react(userId, payload?.messageId, payload?.emoji, 'toggle')
+      reply(ack)('error' in result ? forSocket(result) : result)
     })
 
-    // Правка: только своё обычное сообщение (не служебное, не пересланное и не результат команды)
     on(socket, 'message:edit', (payload: { messageId?: unknown; content?: unknown }, ack?: unknown) => {
-      const answer = reply(ack)
-      const found = visibleMessage(payload?.messageId, userId)
-      if (!found) {
-        answer({ error: 'Сообщение не найдено — возможно, его уже удалили' })
-        return
-      }
-      const { message, access } = found
-      if (message.authorId === store.SYSTEM_AUTHOR || message.authorId !== userId) {
-        answer({ error: 'Изменять можно только свои сообщения' })
-        return
-      }
-      if (message.forwarded) {
-        answer({ error: 'Пересланное сообщение изменить нельзя' })
-        return
-      }
-      if (message.flavor && message.flavor !== 'me') {
-        answer({ error: 'Результат команды изменить нельзя' })
-        return
-      }
-      const content = str(payload?.content).trim()
-      // у сообщения с файлами подпись можно и стереть
-      if (!content && !message.attachments?.length) {
-        answer({ error: 'Сообщение не может быть пустым — его можно удалить' })
-        return
-      }
-      if (content.length > MAX_LENGTH) {
-        answer({ error: `Слишком длинно — максимум ${MAX_LENGTH} символов` })
-        return
-      }
-      if (content !== message.content) {
-        const wait = editLimit.hit(userId)
-        if (wait !== null) {
-          answer(slowDown(wait, 'Слишком часто правишь — выдохни пару секунд'))
-          return
-        }
-        store.editMessage(message, content, parseMentions(content, access, userId, { isOnline, previous: message.mentions }))
-        publishUpdate(access, message)
-      }
-      answer({ message })
+      const result = edit(userId, payload?.messageId, payload?.content)
+      reply(ack)('error' in result ? forSocket(result) : result)
     })
 
     // Переслать в другой канал / личку / группу: новое сообщение с пометкой, откуда оно
@@ -325,5 +350,7 @@ export function createMessages({ io, badges, dmView, canWriteDm, emitTo, isOnlin
     })
   }
 
-  return { attach, writeProblem }
+  return { attach, writeProblem, create, react, edit, remove }
 }
+
+export type Messages = ReturnType<typeof createMessages>

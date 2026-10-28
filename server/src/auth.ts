@@ -63,8 +63,8 @@ export function userFromToken(token: string | undefined): User | undefined {
   try {
     const { sub, v } = jwt.verify(token, SECRET) as { sub: string; v?: number }
     const user = findUser(sub)
-    // заблокированного не пускаем, даже если токен ещё живой
-    if (!user || user.banned || (v ?? 0) !== user.tokenVersion) return undefined
+    // заблокированного не пускаем, даже если токен ещё живой; бот входит только по токену бота (Bot API)
+    if (!user || user.banned || user.bot || (v ?? 0) !== user.tokenVersion) return undefined
     return user
   } catch {
     return undefined
@@ -78,7 +78,8 @@ export interface AuthedRequest extends Request {
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   const token = req.headers.authorization?.replace(/^Bearer /, '')
   const user = userFromToken(token)
-  if (!user) {
+  // боты сюда не ходят: у них свой Bot API (/api/bot/v1) с токеном «Bot …»
+  if (!user || user.bot) {
     res.status(401).json({ error: 'Нужно войти заново' })
     return
   }
