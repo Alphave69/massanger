@@ -1104,6 +1104,7 @@ function frame(t) {
   bot.y += (bot.ty - bot.y) * k
 
   if (!lay.list.length) {
+    // пока папок нет — только робот и «ожидание сигнала»
     ctx.save()
     ctx.fillStyle = 'rgba(255,122,26,0.55)'
     ctx.font = '600 12px ui-monospace, Consolas, monospace'
@@ -1112,23 +1113,21 @@ function frame(t) {
     ctx.restore()
   }
 
-  // кубы — от дальних к ближним; робот встаёт в очередь по глубине
+  // кубы — от дальних к ближним
   const items = lay.list.map((f) => ({ f, p: lay.pos.get(f.name) })).sort((x, y) => x.p.y - y.p.y)
-  let botDrawn = false
-  let head = { headX: bot.x, headY: bot.y - 60 }
   const now = performance.now()
   const heightOf = (f) => a * (0.85 + Math.min(1.1, Math.log2(1 + f.count) * 0.22))
   for (const { f, p } of items) {
-    if (!botDrawn && bot.y < p.y) { head = drawBot(t, px, thinking); botDrawn = true }
     const active = s.active === f.name
     const recent = Math.max(0, 1 - (now - (f.last || 0)) / 20000)
     drawCube(p.x, p.y, a, heightOf(f), active, t, active ? 1 : 0.55 + recent * 0.35)
   }
-  if (!botDrawn) head = drawBot(t, px, thinking)
   // плашки — поверх всех кубов, иначе ближний куб закрывает подпись дальнего
   for (const { f, p } of items) {
     drawLabel(p.x, p.y - heightOf(f) - a / 2 - 12, f.name === '.' ? './ root' : f.name, f.count, s.active === f.name)
   }
+  // робот летает над сценой — рисуем последним, чтобы по пути он не прятался за кубами
+  const head = drawBot(t, px, thinking)
 
   // частицы: всплеск на событие и тонкий поток, пока Claude думает
   const tx = act ? act.x : W / 2
