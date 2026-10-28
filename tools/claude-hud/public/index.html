@@ -1,0 +1,1260 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude HUD</title>
+<style>
+  :root {
+    --bg: #050506;
+    --panel: rgba(255, 122, 26, 0.035);
+    --line: rgba(255, 122, 26, 0.32);
+    --line-2: rgba(255, 122, 26, 0.6);
+    --o: #ff7a1a;
+    --o-hi: #ffa04d;
+    --o-dim: #8a4a1e;
+    --text: #ffc79a;
+    --text-2: #c98a5a;
+    --text-3: #6e4428;
+    --plus: #ffd88a;
+    --minus: #ff5a3c;
+    --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 var(--mono);
+    letter-spacing: 0.02em;
+  }
+
+  body {
+    display: grid;
+    grid-template-rows: auto auto auto 1fr auto;
+    gap: 10px;
+    padding: 12px 16px 14px;
+    min-height: 100vh;
+    overflow-x: hidden;
+    background:
+      radial-gradient(1200px 600px at 50% 40%, rgba(255, 110, 20, 0.07), transparent 70%),
+      var(--bg);
+  }
+
+  /* строки развёртки поверх всего — «экран» */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
+    mix-blend-mode: multiply;
+    z-index: 10;
+  }
+
+  .glow { text-shadow: 0 0 8px rgba(255, 122, 26, 0.55); }
+
+  /* ---------- шапка ---------- */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    color: var(--text-2);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+  }
+
+  .brand {
+    color: var(--o);
+    font-weight: 700;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .brand b { color: var(--o-hi); }
+
+  .sess {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tag {
+    padding: 1px 7px;
+    border: 1px solid var(--line-2);
+    color: var(--o);
+    white-space: nowrap;
+  }
+
+  .tag[hidden] { display: none; }
+
+  .link { white-space: nowrap; }
+  .link i { display: inline-block; width: 7px; height: 7px; margin-right: 6px; background: var(--text-3); vertical-align: 1px; }
+  .link.on i { background: var(--o); box-shadow: 0 0 8px var(--o); }
+
+  /* ---------- счётчики ---------- */
+  .counters {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    border: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  .counter {
+    padding: 8px 12px 9px;
+    border-left: 1px solid var(--line);
+    min-width: 0;
+  }
+
+  .counter:first-child { border-left: 0; }
+
+  .counter small {
+    display: block;
+    color: var(--text-3);
+    font-size: 10px;
+    letter-spacing: 0.22em;
+  }
+
+  .counter strong {
+    display: block;
+    color: var(--o-hi);
+    font-size: 22px;
+    line-height: 1.2;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .counter .plus { color: var(--plus); }
+  .counter .minus { color: var(--minus); }
+  .counter .sep { color: var(--text-3); font-size: 16px; }
+  .counter.alert strong { color: var(--minus); text-shadow: 0 0 10px rgba(255, 90, 60, 0.6); }
+
+  .state-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 8px;
+    background: var(--text-3);
+    vertical-align: 2px;
+  }
+
+  .thinking .state-dot { background: var(--o); box-shadow: 0 0 10px var(--o); animation: blink 0.9s steps(2) infinite; }
+  .idle strong { color: var(--text-2); }
+
+  @keyframes blink { 50% { opacity: 0.25; } }
+
+  /* ---------- текущее действие ---------- */
+  .action {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--o);
+    background: linear-gradient(90deg, rgba(255, 122, 26, 0.1), transparent 60%);
+    font-size: 15px;
+  }
+
+  .action__verb {
+    color: var(--bg);
+    background: var(--o);
+    padding: 0 8px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+  }
+
+  .action__verb.fail { background: var(--minus); }
+  .action__verb.done { background: var(--o-dim); color: var(--text); }
+
+  .action__what {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+  }
+
+  .action__what::after {
+    content: "▌";
+    margin-left: 2px;
+    color: var(--o);
+    animation: blink 1s steps(2) infinite;
+  }
+
+  /* ---------- середина: панели и сцена ---------- */
+  main {
+    display: grid;
+    grid-template-columns: minmax(250px, 1fr) minmax(0, 2.4fr) minmax(270px, 1.15fr);
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .col { display: grid; gap: 10px; min-height: 0; }
+  .col--right { grid-template-rows: auto 1fr; }
+
+  .panel {
+    position: relative;
+    min-width: 0;
+    padding: 26px 12px 12px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  /* уголки-скобки */
+  .panel::before, .panel::after, .scene::before, .scene::after {
+    content: "";
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--o);
+    pointer-events: none;
+  }
+
+  .panel::before, .scene::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; }
+  .panel::after, .scene::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; }
+
+  .panel h2 {
+    position: absolute;
+    top: 6px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    margin: 0;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    color: var(--o);
+  }
+
+  .panel h2 span { color: var(--text-3); }
+  .panel h2 .plus { color: var(--plus); }
+  .panel h2 .minus { color: var(--minus); }
+
+  .stream { list-style: none; margin: 0; padding: 0; }
+
+  .stream li {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 8px;
+    align-items: baseline;
+    padding: 5px 0;
+    border-bottom: 1px dashed rgba(255, 122, 26, 0.14);
+    min-width: 0;
+  }
+
+  .stream li:last-child { border-bottom: 0; }
+  .stream li.new { animation: rise 0.35s ease-out; }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(-6px); } }
+
+  .stream time { color: var(--text-3); font-size: 11px; }
+
+  .code {
+    min-width: 40px;
+    padding: 0 4px;
+    border: 1px solid var(--line);
+    color: var(--o);
+    font-size: 10px;
+    text-align: center;
+    letter-spacing: 0.1em;
+  }
+
+  .code.fail { border-color: var(--minus); color: var(--minus); }
+  .code.stop { background: var(--o-dim); color: var(--text); border-color: var(--o-dim); }
+
+  .stream .what {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stream .what b { color: var(--o-hi); font-weight: 600; }
+  .stream .what em { color: var(--text-3); font-style: normal; }
+
+  .empty { color: var(--text-3); }
+
+  .focus dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 12px;
+    margin: 0;
+  }
+
+  .focus dt { color: var(--text-3); font-size: 10px; letter-spacing: 0.2em; padding-top: 2px; }
+  .focus dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .focus .tool { color: var(--o-hi); font-size: 18px; font-weight: 600; line-height: 1.1; }
+  .status-ok { color: var(--plus); }
+  .status-run { color: var(--o); animation: blink 0.9s steps(2) infinite; }
+  .status-fail { color: var(--minus); }
+
+  .diff {
+    margin: 0;
+    max-height: 100%;
+    overflow: auto;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .diff .file { color: var(--o-hi); display: block; margin-bottom: 4px; }
+  .diff .m { color: var(--minus); display: block; }
+  .diff .p { color: var(--plus); display: block; }
+  .diff .gap { color: var(--text-3); display: block; }
+
+  .scene {
+    position: relative;
+    min-height: 360px;
+    border: 1px solid var(--line);
+    background:
+      linear-gradient(rgba(255, 122, 26, 0.04) 1px, transparent 1px) 0 0 / 100% 32px,
+      rgba(0, 0, 0, 0.35);
+  }
+
+  .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .scene__hint {
+    position: absolute;
+    left: 12px;
+    top: 8px;
+    color: var(--text-3);
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    pointer-events: none;
+  }
+
+  /* ---------- фазы ---------- */
+  nav.phases {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .phase {
+    position: relative;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    color: var(--text-3);
+    font-size: 12px;
+    letter-spacing: 0.2em;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.2s, background 0.2s;
+  }
+
+  .phase small { display: block; font-size: 9px; letter-spacing: 0.12em; color: var(--text-3); }
+
+  .phase.done-before { color: var(--text-2); border-color: var(--line-2); }
+
+  .phase.active {
+    color: var(--bg);
+    background: var(--o);
+    border-color: var(--o);
+    box-shadow: 0 0 18px rgba(255, 122, 26, 0.45);
+    font-weight: 700;
+  }
+
+  .phase.active small { color: rgba(0, 0, 0, 0.6); }
+
+  @media (max-width: 1100px) {
+    main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .scene { grid-column: 1 / -1; grid-row: 1; min-height: 320px; }
+  }
+
+  @media (max-width: 720px) {
+    body { padding: 10px 16px 12px; }
+    main { grid-template-columns: minmax(0, 1fr); }
+    .counters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .counter:nth-child(4) { border-left: 0; }
+    .counter:nth-child(n + 4) { border-top: 1px solid var(--line); }
+    .counter strong { font-size: 18px; }
+    nav.phases { gap: 4px; }
+    .phase { padding: 6px 2px; font-size: 10px; letter-spacing: 0.06em; }
+    .phase small { display: none; }
+    header { flex-wrap: wrap; gap: 6px 12px; }
+    header .sess, #clock { display: none; }
+    .counter strong { font-size: 16px; }
+    #stateBox strong { font-size: 13px; letter-spacing: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <span class="brand glow">◢◤ CLAUDE <b>//</b> HUD</span>
+    <span class="sess" id="sess">no session</span>
+    <span class="tag" id="demoTag" hidden>DEMO</span>
+    <span class="link" id="link"><i></i><span>OFFLINE</span></span>
+    <span id="clock">--:--:--</span>
+  </header>
+
+  <section class="counters" aria-label="Счётчики">
+    <div class="counter"><small>FILES</small><strong id="cFiles">0</strong></div>
+    <div class="counter"><small>READ</small><strong id="cRead">0</strong></div>
+    <div class="counter"><small>EDITS</small><strong id="cEdits">0</strong></div>
+    <div class="counter"><small>DIFF</small><strong id="cDiff"><span class="plus">+0</span><span class="sep"> / </span><span class="minus">−0</span></strong></div>
+    <div class="counter" id="issuesBox"><small>ISSUES</small><strong id="cIssues">0</strong></div>
+    <div class="counter idle" id="stateBox"><small>STATE</small><strong><i class="state-dot"></i><span id="cState">IDLE</span></strong></div>
+  </section>
+
+  <section class="action" aria-live="polite">
+    <span class="action__verb" id="aVerb">IDLE</span>
+    <span class="action__what" id="aWhat">ожидание сигнала</span>
+  </section>
+
+  <main>
+    <div class="col">
+      <section class="panel">
+        <h2>STREAM <span id="streamCount">0</span></h2>
+        <ul class="stream" id="stream"><li class="empty">нет событий</li></ul>
+      </section>
+    </div>
+
+    <section class="scene" id="scene">
+      <canvas id="cv"></canvas>
+      <span class="scene__hint">SECTOR MAP · TOP-LEVEL DIRS</span>
+    </section>
+
+    <div class="col col--right">
+      <section class="panel focus">
+        <h2>FOCUS <span id="focusStatus"></span></h2>
+        <dl id="focus"><dt>TOOL</dt><dd class="empty">—</dd></dl>
+      </section>
+      <section class="panel">
+        <h2>DIFF <span id="diffCount"></span></h2>
+        <pre class="diff" id="diff"><span class="gap">правок пока нет</span></pre>
+      </section>
+    </div>
+  </main>
+
+  <nav class="phases" aria-label="Фазы">
+    <div class="phase" data-phase="MAP">MAP<small>READ · GLOB</small></div>
+    <div class="phase" data-phase="ISOLATE">ISOLATE<small>GREP</small></div>
+    <div class="phase" data-phase="REBUILD">REBUILD<small>EDIT · WRITE</small></div>
+    <div class="phase" data-phase="VERIFY">VERIFY<small>BASH</small></div>
+    <div class="phase" data-phase="DONE">DONE<small>STOP</small></div>
+  </nav>
+
+<script>
+'use strict'
+
+// ===================================================================
+//  Состояние: по сессиям Claude Code; показываем ту, от которой пришло последнее событие
+// ===================================================================
+
+const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
+const PHASES = ['MAP', 'ISOLATE', 'REBUILD', 'VERIFY', 'DONE']
+const PHASE_OF = { Read: 'MAP', Glob: 'MAP', LS: 'MAP', Grep: 'ISOLATE', Edit: 'REBUILD', MultiEdit: 'REBUILD', Write: 'REBUILD', NotebookEdit: 'REBUILD', Bash: 'VERIFY' }
+const MAX_CUBES = 18
+
+const sessions = new Map()
+let current = null
+
+function session(id) {
+  let s = sessions.get(id)
+  if (!s) {
+    s = {
+      id,
+      cwd: '',
+      files: new Set(),
+      read: 0,
+      edits: 0,
+      plus: 0,
+      minus: 0,
+      issues: 0,
+      state: 'IDLE',
+      verb: 'IDLE',
+      what: 'ожидание сигнала',
+      verbKind: '',
+      phase: null,
+      events: [],
+      total: 0,
+      focus: null,
+      diff: null,
+      folders: new Map(), // имя → { name, count, seen, hot }
+      active: null, // папка, с которой работаем сейчас
+    }
+    sessions.set(id, s)
+  }
+  return s
+}
+
+// ---------- пути ----------
+
+const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '')
+const isAbs = (p) => p.startsWith('/') || /^[a-z]:\//i.test(p)
+
+/** Путь относительно папки проекта; вне её — как есть */
+function relPath(p, cwd) {
+  const a = norm(p)
+  const c = norm(cwd)
+  if (!a) return ''
+  if (!c) return a
+  const win = /^[a-z]:\//i.test(a)
+  const A = win ? a.toLowerCase() : a
+  const C = win ? c.toLowerCase() : c
+  if (A === C) return '.'
+  if (A.startsWith(C + '/')) return a.slice(c.length + 1)
+  return a
+}
+
+/** Папка верхнего уровня: «src» для src/a/b.ts, «.» для файла в корне, «/tmp» для путей вне проекта */
+function topFolder(rel, isDir) {
+  if (!rel || rel === '.') return '.'
+  if (isAbs(rel)) {
+    const parts = rel.replace(/^[a-z]:/i, '').split('/').filter(Boolean)
+    return parts.length ? '/' + parts[0] : '/'
+  }
+  const parts = rel.split('/').filter(Boolean)
+  if (isDir) return parts[0] || '.'
+  return parts.length > 1 ? parts[0] : '.'
+}
+
+const short = (s, n) => (s.length > n ? '…' + s.slice(s.length - n + 1) : s)
+
+/** Для ленты: «app.css <em>client/src/styles</em>» — имя файла не обрезается */
+function fileLabel(t) {
+  if (!t.file) return esc(t.text)
+  const cut = t.file.lastIndexOf('/')
+  return cut < 0 ? esc(t.file) : `${esc(t.file.slice(cut + 1))} <em>${esc(t.file.slice(0, cut))}</em>`
+}
+const clip = (s, n) => {
+  const one = String(s || '').replace(/\s+/g, ' ').trim()
+  return one.length > n ? one.slice(0, n - 1) + '…' : one
+}
+
+/** Что и где делает инструмент: подпись для строки действия, файл и папка для сцены */
+function targetOf(ev, cwd) {
+  const tool = ev.tool_name || ''
+  const input = ev.tool_input && typeof ev.tool_input === 'object' ? ev.tool_input : {}
+  const filePath = input.file_path || input.notebook_path
+  if (filePath) {
+    const rel = relPath(filePath, cwd)
+    return { file: rel, folder: topFolder(rel, false), text: rel }
+  }
+  if (tool === 'Grep' || tool === 'Glob' || tool === 'LS') {
+    let folder = null
+    let where = ''
+    if (input.path) {
+      const rel = relPath(input.path, cwd)
+      folder = topFolder(rel, true)
+      where = rel
+    } else if (tool === 'Glob' && typeof input.pattern === 'string') {
+      // «src/**/*.ts» без path — папка из начала шаблона, если там нет звёздочек
+      const first = input.pattern.split('/')[0]
+      if (first && !/[*?[{]/.test(first) && input.pattern.includes('/')) folder = first
+    }
+    const pattern = input.pattern ? (tool === 'Grep' ? `"${clip(input.pattern, 40)}"` : clip(input.pattern, 48)) : ''
+    return { file: where, folder, text: [pattern, where && where !== '.' ? 'in ' + where : ''].filter(Boolean).join(' ') }
+  }
+  if (tool === 'Bash') return { file: '', folder: null, text: clip(String(input.command || '').split('\n')[0], 120) }
+  if (tool === 'Task' || tool === 'Agent') return { file: '', folder: null, text: clip(input.description || input.subagent_type || '', 80) }
+  if (tool === 'WebFetch') return { file: '', folder: null, text: clip(input.url, 90) }
+  if (tool === 'WebSearch') return { file: '', folder: null, text: clip(input.query, 90) }
+  return { file: '', folder: null, text: '' }
+}
+
+function verbOf(tool) {
+  switch (tool) {
+    case 'Read': return 'READ'
+    case 'Edit': case 'MultiEdit': case 'NotebookEdit': return 'EDIT'
+    case 'Write': return 'WRITE'
+    case 'Bash': return 'RUN'
+    case 'Grep': return 'GREP'
+    case 'Glob': return 'GLOB'
+    case 'LS': return 'LIST'
+    case 'Task': case 'Agent': return 'AGENT'
+    case 'WebFetch': return 'FETCH'
+    case 'WebSearch': return 'SEARCH'
+    case 'TodoWrite': return 'PLAN'
+    default: return tool.startsWith('mcp__') ? 'MCP' : (tool || 'TOOL').toUpperCase().slice(0, 10)
+  }
+}
+
+// ---------- строки диффа ----------
+
+const lines = (s) => (typeof s === 'string' && s.length ? s.split(/\r?\n/) : [])
+
+/** Общие строки в начале и конце убираем — остаётся то, что реально поменялось */
+function changed(oldStr, newStr) {
+  const a = lines(oldStr)
+  const b = lines(newStr)
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  let ea = a.length
+  let eb = b.length
+  while (ea > i && eb > i && a[ea - 1] === b[eb - 1]) { ea--; eb-- }
+  return { minus: a.slice(i, ea), plus: b.slice(i, eb) }
+}
+
+function diffOf(ev) {
+  const input = ev.tool_input || {}
+  switch (ev.tool_name) {
+    case 'Edit': return changed(input.old_string, input.new_string)
+    case 'MultiEdit': {
+      const out = { minus: [], plus: [] }
+      for (const e of Array.isArray(input.edits) ? input.edits : []) {
+        const d = changed(e && e.old_string, e && e.new_string)
+        out.minus.push(...d.minus)
+        out.plus.push(...d.plus)
+      }
+      return out
+    }
+    case 'Write': return { minus: [], plus: lines(input.content) }
+    case 'NotebookEdit': return { minus: [], plus: lines(input.new_source) }
+    default: return null
+  }
+}
+
+// ===================================================================
+//  Приём события
+// ===================================================================
+
+const CODES = {
+  SessionStart: 'SES', UserPromptSubmit: 'USER', PreToolUse: 'PRE', PostToolUse: 'POST',
+  PostToolUseFailure: 'FAIL', SubagentStart: 'SUB+', SubagentStop: 'SUB−', Stop: 'STOP',
+}
+
+function handle(ev) {
+  if (!ev || typeof ev !== 'object') return
+  const name = ev.hook_event_name || '?'
+  const s = session(ev.session_id || 'local')
+  current = s.id
+  if (ev.cwd) s.cwd = ev.cwd
+  const tool = ev.tool_name || ''
+  const t = targetOf(ev, s.cwd)
+  // инструмент вызвал субагент — помечаем, чей это шаг (у SubagentStart/Stop имя и так в подписи)
+  const agent = ev.agent_type && !name.startsWith('Subagent') ? ` ↳${ev.agent_type}` : ''
+  let kind = ''
+  let label = ''
+
+  switch (name) {
+    case 'SessionStart':
+      s.state = 'IDLE'
+      setAction(s, 'SESSION', ev.source ? String(ev.source).toUpperCase() : 'START')
+      label = esc(ev.source || 'start')
+      break
+    case 'UserPromptSubmit':
+      s.state = 'THINKING'
+      s.phase = null
+      setAction(s, 'PROMPT', clip(ev.prompt, 140) || '…')
+      label = esc(clip(ev.prompt, 60))
+      fx.burst('prompt')
+      break
+    case 'PreToolUse': {
+      s.state = 'THINKING'
+      setAction(s, verbOf(tool), t.text || tool)
+      if (PHASE_OF[tool]) s.phase = PHASE_OF[tool]
+      if (t.folder) touchFolder(s, t.folder, false)
+      s.focus = { tool, file: t.file, folder: t.folder || s.active, text: t.text, input: ev.tool_input || {}, status: 'run', agent: ev.agent_type }
+      if (EDIT_TOOLS.has(tool)) s.diff = { file: t.file, ...(diffOf(ev) || { minus: [], plus: [] }) }
+      label = `<b>${esc(tool)}</b> ${fileLabel(t)}`
+      fx.burst(EDIT_TOOLS.has(tool) ? 'edit' : 'tool')
+      break
+    }
+    case 'PostToolUse': {
+      if (tool === 'Read') s.read++
+      if (EDIT_TOOLS.has(tool)) {
+        s.edits++
+        const d = ev._diff || (() => { const x = diffOf(ev); return x && { plus: x.plus.length, minus: x.minus.length } })()
+        if (d) { s.plus += d.plus; s.minus += d.minus }
+        if (!s.diff || s.diff.file !== t.file) s.diff = { file: t.file, ...(diffOf(ev) || { minus: [], plus: [] }) }
+      }
+      if (t.file && (tool === 'Read' || EDIT_TOOLS.has(tool))) s.files.add(t.file)
+      if (t.folder) touchFolder(s, t.folder, true)
+      if (s.focus && s.focus.tool === tool) s.focus.status = 'ok'
+      label = `<b>${esc(tool)}</b> ${fileLabel(t)}`
+      break
+    }
+    case 'PostToolUseFailure':
+      s.issues++
+      s.state = 'THINKING'
+      setAction(s, 'FAIL', `${tool} ${t.text}`.trim() + (ev.error ? ' — ' + clip(ev.error, 80) : ''), 'fail')
+      if (s.focus && s.focus.tool === tool) { s.focus.status = 'fail'; s.focus.error = ev.error }
+      kind = 'fail'
+      label = `<b>${esc(tool)}</b> ${esc(clip(ev.error || t.text, 70))}`
+      fx.burst('fail')
+      break
+    case 'SubagentStart':
+      s.state = 'THINKING'
+      setAction(s, 'AGENT', '▸ ' + (ev.agent_type || 'subagent'))
+      label = esc(ev.agent_type || 'subagent')
+      fx.burst('tool')
+      break
+    case 'SubagentStop':
+      setAction(s, 'AGENT', '✓ ' + (ev.agent_type || 'subagent') + ' вернулся')
+      label = esc(ev.agent_type || 'subagent')
+      break
+    case 'Stop':
+      s.state = 'IDLE'
+      s.phase = 'DONE'
+      setAction(s, 'DONE', clip(ev.last_assistant_message, 140) || 'готово', 'done')
+      kind = 'stop'
+      label = esc(clip(ev.last_assistant_message, 60) || 'готово')
+      fx.burst('done')
+      break
+    default:
+      label = esc(name)
+  }
+
+  s.total++
+  s.events.unshift({ ts: ev._ts || Date.now(), code: CODES[name] || name.slice(0, 4).toUpperCase(), kind, label: (label || '') + (agent ? ` <em>${esc(agent)}</em>` : ''), fresh: true })
+  s.events.length = Math.min(s.events.length, 5)
+  render()
+}
+
+function setAction(s, verb, what, kind = '') {
+  s.verb = verb
+  s.what = what
+  s.verbKind = kind
+}
+
+function touchFolder(s, name, done) {
+  let f = s.folders.get(name)
+  if (!f) {
+    f = { name, count: 0, seen: performance.now(), hot: 0 }
+    s.folders.set(name, f)
+    // слишком много папок — убираем самую давнюю и редкую
+    if (s.folders.size > MAX_CUBES) {
+      const victim = [...s.folders.values()].filter((x) => x !== f).sort((x, y) => x.count - y.count || x.seen - y.seen)[0]
+      if (victim) s.folders.delete(victim.name)
+    }
+  }
+  if (done) f.count++
+  f.last = performance.now()
+  s.active = name
+}
+
+const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+// ===================================================================
+//  DOM
+// ===================================================================
+
+const $ = (id) => document.getElementById(id)
+const timeOf = (ts) => new Date(ts).toLocaleTimeString('ru-RU', { hour12: false })
+
+function render() {
+  const s = sessions.get(current)
+  if (!s) return
+  $('sess').textContent = `session ${s.id.slice(0, 8)} · ${short(norm(s.cwd) || '—', 60)}`
+  $('cFiles').textContent = s.files.size
+  $('cRead').textContent = s.read
+  $('cEdits').textContent = s.edits
+  $('cDiff').innerHTML = `<span class="plus">+${s.plus}</span><span class="sep"> / </span><span class="minus">−${s.minus}</span>`
+  $('cIssues').textContent = s.issues
+  $('issuesBox').classList.toggle('alert', s.issues > 0)
+  $('cState').textContent = s.state
+  $('stateBox').className = 'counter ' + (s.state === 'THINKING' ? 'thinking' : 'idle')
+
+  const verb = $('aVerb')
+  verb.textContent = s.verb
+  verb.className = 'action__verb' + (s.verbKind ? ' ' + s.verbKind : '')
+  $('aWhat').textContent = s.what
+
+  // STREAM
+  $('streamCount').textContent = s.total
+  $('stream').innerHTML = s.events.length
+    ? s.events.map((e) => `<li class="${e.fresh ? 'new' : ''}"><time>${timeOf(e.ts)}</time><span class="code ${e.kind}">${esc(e.code)}</span><span class="what">${e.label}</span></li>`).join('')
+    : '<li class="empty">нет событий</li>'
+  for (const e of s.events) e.fresh = false
+
+  // FOCUS
+  const f = s.focus
+  if (f) {
+    const rows = [['TOOL', `<span class="tool">${esc(f.tool)}</span>`]]
+    if (f.file) rows.push([f.tool === 'Grep' || f.tool === 'Glob' || f.tool === 'LS' ? 'PATH' : 'FILE', esc(f.file)])
+    if (f.folder) rows.push(['SECTOR', esc(f.folder === '.' ? './ (root)' : f.folder)])
+    if (f.tool === 'Bash' && f.input.command) rows.push(['CMD', esc(clip(f.input.command, 220))])
+    if (f.tool === 'Bash' && f.input.description) rows.push(['WHY', esc(clip(f.input.description, 140))])
+    if ((f.tool === 'Grep' || f.tool === 'Glob') && f.input.pattern) rows.push(['PATTERN', esc(clip(f.input.pattern, 120))])
+    if (!f.file && f.text && f.tool !== 'Bash') rows.push(['TARGET', esc(f.text)])
+    if (f.agent) rows.push(['AGENT', esc(f.agent)])
+    if (f.error) rows.push(['ERROR', `<span class="status-fail">${esc(clip(f.error, 200))}</span>`])
+    $('focus').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
+    $('focusStatus').innerHTML = f.status === 'ok' ? '<span class="status-ok">■ OK</span>' : f.status === 'fail' ? '<span class="status-fail">■ FAIL</span>' : '<span class="status-run">■ RUN</span>'
+  }
+
+  // DIFF
+  const d = s.diff
+  if (d) {
+    const MAX = 14
+    const m = d.minus.slice(0, MAX).map((l) => `<span class="m">− ${esc(l)}</span>`).join('')
+    const p = d.plus.slice(0, MAX).map((l) => `<span class="p">+ ${esc(l)}</span>`).join('')
+    const more = (n) => (n > MAX ? `<span class="gap">  … ещё ${n - MAX}</span>` : '')
+    const body = m || p ? `${m}${more(d.minus.length)}${m && p ? '<span class="gap">  ──── → ────</span>' : ''}${p}${more(d.plus.length)}` : '<span class="gap">без изменений</span>'
+    $('diff').innerHTML = `<span class="file">${esc(d.file || '?')}</span>${body}`
+    $('diffCount').innerHTML = `<span class="plus">+${d.plus.length}</span> <span class="minus">−${d.minus.length}</span>`
+  }
+
+  // PHASES
+  const at = PHASES.indexOf(s.phase)
+  for (const el of document.querySelectorAll('.phase')) {
+    const i = PHASES.indexOf(el.dataset.phase)
+    el.classList.toggle('active', i === at)
+    el.classList.toggle('done-before', at >= 0 && i < at)
+  }
+}
+
+function resetAll() {
+  sessions.clear()
+  current = null
+  $('stream').innerHTML = '<li class="empty">нет событий</li>'
+}
+
+setInterval(() => ($('clock').textContent = new Date().toLocaleTimeString('ru-RU', { hour12: false })), 1000)
+
+// ===================================================================
+//  Сцена: изометрические кубы-папки и пиксельный робот
+// ===================================================================
+
+const cv = $('cv')
+const ctx = cv.getContext('2d')
+let W = 0
+let H = 0
+let DPR = 1
+
+function resize() {
+  const r = cv.getBoundingClientRect()
+  DPR = Math.min(2, window.devicePixelRatio || 1)
+  W = Math.max(1, r.width)
+  H = Math.max(1, r.height)
+  cv.width = Math.round(W * DPR)
+  cv.height = Math.round(H * DPR)
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+}
+new ResizeObserver(resize).observe($('scene'))
+resize()
+
+// Робот «Ботик»: квадратная голова-монитор с визором, антенна с огоньком, корпус, реактивное сопло
+// . пусто  # контур  W корпус  w тень  V визор  E глаз  T огонёк антенны  | антенна  O индикатор  N сопло
+const SPRITE = [
+  '.....TT.....',
+  '.....||.....',
+  '..########..',
+  '.#WWWWWWWW#.',
+  '.#WVVVVVVw#.',
+  '.#WVEVVEVw#.',
+  '.#WVVVVVVw#.',
+  '.#WWWWWWww#.',
+  '..########..',
+  '....#ww#....',
+  '..########..',
+  '.#WWWWWWww#.',
+  '.#WW#OO#ww#.',
+  '.#WWWWWWww#.',
+  '..########..',
+  '...NN..NN...',
+]
+const PAL = { '#': '#151210', W: '#ece6dc', w: '#b5aa9b', V: '#2a1408', '|': '#b5aa9b', N: '#5b5550' }
+
+const bot = { x: 0, y: 0, tx: 0, ty: 0, face: 1, blinkAt: -1e9, nextBlink: 0, placed: false }
+const particles = []
+
+const fx = {
+  pending: [],
+  burst(kind) { this.pending.push(kind) },
+}
+
+function cubeLayout(s) {
+  const list = [...s.folders.values()].sort((a, b) => a.seen - b.seen)
+  const n = list.length
+  if (!n) return { list, a: 40, pos: new Map() }
+  const cols = Math.ceil(Math.sqrt(n))
+  const rows = Math.ceil(n / cols)
+  const g = 2.5 // шаг сетки в половинах ширины куба: между соседями — четверть куба воздуха
+  const span = cols + rows - 2
+  // a — половина ширины куба; подбираем, чтобы вся решётка с подписями влезла в сцену
+  const a = Math.max(16, Math.min(58, (W * 0.8) / (span * g + 2.4), (H * 0.62) / ((span * g) / 2 + 3.6)))
+  const pos = new Map()
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  list.forEach((f, idx) => {
+    const i = idx % cols
+    const j = Math.floor(idx / cols)
+    // изометрия 2:1 — шаг по i вправо-вниз, по j влево-вниз
+    const x = (i - j) * a * g
+    const y = ((i + j) * a * g) / 2
+    pos.set(f.name, { x, y })
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+  })
+  const ox = W / 2 - (minX + maxX) / 2
+  const oy = H / 2 - (minY + maxY) / 2 + a * 0.9
+  for (const p of pos.values()) { p.x += ox; p.y += oy }
+  return { list, a, pos }
+}
+
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16)
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(v * k))))
+  return `rgb(${c[0]},${c[1]},${c[2]})`
+}
+
+function drawGround(lay) {
+  // изометрическая сетка пола
+  const step = lay.a * 1.15
+  const cx = W / 2
+  const cy = H / 2 + lay.a * 0.9
+  ctx.save()
+  ctx.strokeStyle = 'rgba(255,122,26,0.075)'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  const R = Math.max(W, H)
+  for (let d = -R; d <= R; d += step) {
+    // линии под углом ±26.565° (2:1)
+    ctx.moveTo(cx + d - R, cy - R / 2)
+    ctx.lineTo(cx + d + R, cy + R / 2)
+    ctx.moveTo(cx + d + R, cy - R / 2)
+    ctx.lineTo(cx + d - R, cy + R / 2)
+  }
+  ctx.stroke()
+  ctx.restore()
+}
+
+function drawCube(x, y, a, h, active, t, alpha) {
+  const b = a / 2
+  const base = '#ff7a1a'
+  const pulse = active ? 0.5 + 0.5 * Math.sin(t / 260) : 0
+  const lit = active ? 1.12 + pulse * 0.18 : 0.78
+  ctx.save()
+  ctx.globalAlpha = alpha
+  if (active) {
+    // свечение пола под активным кубом
+    const g = ctx.createRadialGradient(x, y, 0, x, y, a * 2.4)
+    g.addColorStop(0, `rgba(255,122,26,${0.32 + pulse * 0.15})`)
+    g.addColorStop(1, 'rgba(255,122,26,0)')
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.ellipse(x, y, a * 2.4, a * 1.2, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.shadowColor = 'rgba(255,122,26,0.9)'
+    ctx.shadowBlur = 24 + pulse * 18
+  }
+  // левая грань
+  ctx.fillStyle = shade(base, 0.62 * lit)
+  ctx.beginPath()
+  ctx.moveTo(x - a, y - h); ctx.lineTo(x, y - h + b); ctx.lineTo(x, y + b); ctx.lineTo(x - a, y)
+  ctx.closePath(); ctx.fill()
+  ctx.shadowBlur = 0
+  // правая грань
+  ctx.fillStyle = shade(base, 0.42 * lit)
+  ctx.beginPath()
+  ctx.moveTo(x + a, y - h); ctx.lineTo(x, y - h + b); ctx.lineTo(x, y + b); ctx.lineTo(x + a, y)
+  ctx.closePath(); ctx.fill()
+  // верх
+  ctx.fillStyle = shade(base, 1.0 * lit)
+  ctx.beginPath()
+  ctx.moveTo(x, y - h - b); ctx.lineTo(x + a, y - h); ctx.lineTo(x, y - h + b); ctx.lineTo(x - a, y - h)
+  ctx.closePath(); ctx.fill()
+  // рёбра
+  ctx.strokeStyle = active ? 'rgba(255,236,210,0.95)' : 'rgba(255,190,130,0.5)'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(x, y - h - b); ctx.lineTo(x + a, y - h); ctx.lineTo(x + a, y); ctx.lineTo(x, y + b); ctx.lineTo(x - a, y); ctx.lineTo(x - a, y - h); ctx.closePath()
+  ctx.moveTo(x - a, y - h); ctx.lineTo(x, y - h + b); ctx.lineTo(x + a, y - h)
+  ctx.moveTo(x, y - h + b); ctx.lineTo(x, y + b)
+  ctx.stroke()
+  if (active) {
+    // бегущая по граням линия «сканирования»
+    const sy = ((t / 900) % 1) * h
+    ctx.strokeStyle = 'rgba(255,240,220,0.55)'
+    ctx.beginPath()
+    ctx.moveTo(x - a, y - sy); ctx.lineTo(x, y + b - sy); ctx.lineTo(x + a, y - sy)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function drawLabel(x, y, text, count, active) {
+  ctx.save()
+  ctx.font = '600 11px ui-monospace, "JetBrains Mono", Consolas, monospace'
+  const main = text.toUpperCase()
+  const extra = count ? ` ×${count}` : ''
+  const w = ctx.measureText(main + extra).width + 14
+  const h = 19
+  const lx = Math.round(x - w / 2)
+  const ly = Math.round(y - h)
+  ctx.strokeStyle = active ? 'rgba(255,122,26,0.9)' : 'rgba(255,122,26,0.28)'
+  ctx.beginPath(); ctx.moveTo(x + 0.5, ly + h); ctx.lineTo(x + 0.5, ly + h + 9); ctx.stroke()
+  ctx.fillStyle = 'rgba(0,0,0,0.88)'
+  ctx.fillRect(lx, ly, w, h)
+  ctx.strokeStyle = active ? '#ff7a1a' : 'rgba(255,122,26,0.4)'
+  ctx.strokeRect(lx + 0.5, ly + 0.5, w - 1, h - 1)
+  ctx.fillStyle = '#ffffff'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(main, lx + 7, ly + h / 2 + 1)
+  if (extra) {
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'
+    ctx.fillText(extra, lx + 7 + ctx.measureText(main).width, ly + h / 2 + 1)
+  }
+  ctx.restore()
+}
+
+function drawBot(t, px, thinking) {
+  const cols = SPRITE[0].length
+  const rows = SPRITE.length
+  const bob = Math.sin(t / 330) * (thinking ? 3 : 1.5)
+  const x0 = Math.round(bot.x - (cols * px) / 2)
+  const y0 = Math.round(bot.y - rows * px + bob - px * 3)
+  if (t > bot.blinkAt + 140 && t > bot.nextBlink) {
+    bot.blinkAt = t
+    bot.nextBlink = t + 2600 + Math.random() * 2400
+  }
+  const blink = t - bot.blinkAt < 140
+  const tip = thinking ? (Math.floor(t / 180) % 2 ? '#ffb05a' : '#ff5a00') : (Math.floor(t / 900) % 2 ? '#ff7a1a' : '#6e3a10')
+  const led = `rgba(255,${120 + Math.round(60 * Math.sin(t / 200))},30,1)`
+  // тень на полу
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'
+  ctx.beginPath()
+  ctx.ellipse(bot.x, bot.y + px, cols * px * 0.42, px * 1.6, 0, 0, Math.PI * 2)
+  ctx.fill()
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cc = bot.face < 0 ? cols - 1 - c : c
+      const ch = SPRITE[r][cc]
+      if (ch === '.') continue
+      let color = PAL[ch]
+      if (ch === 'T') color = tip
+      if (ch === 'E') color = blink ? '#2a1408' : '#ff9a3c'
+      if (ch === 'O') color = led
+      ctx.fillStyle = color
+      ctx.fillRect(x0 + c * px, y0 + r * px, px, px)
+    }
+  }
+  // глаза светятся
+  if (!blink) {
+    ctx.save()
+    ctx.shadowColor = '#ff8a2a'
+    ctx.shadowBlur = 10
+    for (let c = 0; c < cols; c++) {
+      const cc = bot.face < 0 ? cols - 1 - c : c
+      if (SPRITE[5][cc] === 'E') { ctx.fillStyle = '#ffb060'; ctx.fillRect(x0 + c * px, y0 + 5 * px, px, px) }
+    }
+    ctx.restore()
+  }
+  // пламя сопел
+  const flame = 0.6 + Math.random() * 0.6
+  ctx.fillStyle = thinking ? 'rgba(255,140,40,0.9)' : 'rgba(255,120,30,0.55)'
+  for (const c of [3, 4, 7, 8]) {
+    ctx.fillRect(x0 + c * px, y0 + rows * px, px, Math.round(px * flame * (thinking ? 2 : 1)))
+  }
+  return { headX: bot.x + (bot.face < 0 ? -1 : 1) * px * 0.5, headY: y0 }
+}
+
+function spawn(x, y, tx, ty, n, color, speed = 1) {
+  for (let i = 0; i < n && particles.length < 360; i++) {
+    const ang = Math.atan2(ty - y, tx - x) + (Math.random() - 0.5) * 1.1
+    const v = (60 + Math.random() * 140) * speed
+    particles.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 20, life: 0, max: 0.6 + Math.random() * 0.8, color, size: 1 + Math.floor(Math.random() * 3) })
+  }
+}
+
+let lastFrame = 0
+let lastTrickle = 0
+
+function frame(t) {
+  requestAnimationFrame(frame)
+  const s = sessions.get(current)
+  const thinking = s ? s.state === 'THINKING' : false
+  const moving = Math.hypot(bot.tx - bot.x, bot.ty - bot.y) > 0.5
+  // ~30 кадров, пока что-то происходит; в покое ~8 — HUD не должен грузить процессор
+  const gap = particles.length || moving || thinking || fx.pending.length ? 33 : 125
+  if (t - lastFrame < gap) return
+  const dt = Math.min(0.1, (t - lastFrame) / 1000)
+  lastFrame = t
+
+  ctx.clearRect(0, 0, W, H)
+  const lay = s ? cubeLayout(s) : { list: [], a: 40, pos: new Map() }
+  drawGround(lay)
+
+  const a = lay.a
+  const px = Math.max(3, Math.min(6, Math.round(a / 9)))
+
+  // куда лететь роботу
+  let target = { x: W / 2, y: H / 2 + 40 }
+  const act = s && s.active && lay.pos.get(s.active)
+  // встаёт слева перед активным кубом
+  if (act) target = { x: act.x - a * 1.3, y: act.y + a * 0.95 }
+  bot.tx = target.x
+  bot.ty = target.y
+  if (!bot.placed) { bot.x = bot.tx; bot.y = bot.ty; bot.placed = true }
+  const k = 1 - Math.pow(0.02, dt)
+  const dx = (bot.tx - bot.x) * k
+  if (Math.abs(dx) > 0.2) bot.face = dx > 0 ? 1 : -1
+  else if (act) bot.face = 1
+  bot.x += dx
+  bot.y += (bot.ty - bot.y) * k
+
+  if (!lay.list.length) {
+    ctx.save()
+    ctx.fillStyle = 'rgba(255,122,26,0.55)'
+    ctx.font = '600 12px ui-monospace, Consolas, monospace'
+    ctx.textAlign = 'center'
+    ctx.fillText(Math.floor(t / 600) % 2 ? 'AWAITING SIGNAL ▌' : 'AWAITING SIGNAL', W / 2, H / 2 - 70)
+    ctx.restore()
+  }
+
+  // кубы — от дальних к ближним; робот встаёт в очередь по глубине
+  const items = lay.list.map((f) => ({ f, p: lay.pos.get(f.name) })).sort((x, y) => x.p.y - y.p.y)
+  let botDrawn = false
+  let head = { headX: bot.x, headY: bot.y - 60 }
+  const now = performance.now()
+  const heightOf = (f) => a * (0.85 + Math.min(1.1, Math.log2(1 + f.count) * 0.22))
+  for (const { f, p } of items) {
+    if (!botDrawn && bot.y < p.y) { head = drawBot(t, px, thinking); botDrawn = true }
+    const active = s.active === f.name
+    const recent = Math.max(0, 1 - (now - (f.last || 0)) / 20000)
+    drawCube(p.x, p.y, a, heightOf(f), active, t, active ? 1 : 0.55 + recent * 0.35)
+  }
+  if (!botDrawn) head = drawBot(t, px, thinking)
+  // плашки — поверх всех кубов, иначе ближний куб закрывает подпись дальнего
+  for (const { f, p } of items) {
+    drawLabel(p.x, p.y - heightOf(f) - a / 2 - 12, f.name === '.' ? './ root' : f.name, f.count, s.active === f.name)
+  }
+
+  // частицы: всплеск на событие и тонкий поток, пока Claude думает
+  const tx = act ? act.x : W / 2
+  const ty = act ? act.y - a : H / 2
+  while (fx.pending.length) {
+    const kind = fx.pending.shift()
+    const color = kind === 'fail' ? '#ff4a2a' : kind === 'done' ? '#ffe2b0' : kind === 'edit' ? '#ffd88a' : '#ff8a2a'
+    spawn(head.headX, head.headY, tx, ty, kind === 'done' ? 40 : kind === 'fail' ? 26 : 16, color, kind === 'done' ? 1.4 : 1)
+  }
+  if (thinking && t - lastTrickle > 140) {
+    lastTrickle = t
+    spawn(head.headX, head.headY, tx, ty, 1, Math.random() < 0.5 ? '#ff7a1a' : '#ffb060', 0.8)
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const q = particles[i]
+    q.life += dt
+    if (q.life >= q.max) { particles.splice(i, 1); continue }
+    q.vy += 90 * dt
+    q.x += q.vx * dt
+    q.y += q.vy * dt
+    ctx.globalAlpha = 1 - q.life / q.max
+    ctx.fillStyle = q.color
+    ctx.fillRect(Math.round(q.x), Math.round(q.y), q.size + 1, q.size + 1)
+  }
+  ctx.globalAlpha = 1
+}
+requestAnimationFrame(frame)
+
+// ===================================================================
+//  Источник событий: живой поток с сервера или демо (?demo=1)
+// ===================================================================
+
+const params = new URLSearchParams(location.search)
+
+function setLink(on, text) {
+  const el = $('link')
+  el.classList.toggle('on', on)
+  el.lastElementChild.textContent = text
+}
+
+function live() {
+  let boot = null
+  let lastId = 0
+  const es = new EventSource('/stream')
+  es.addEventListener('hello', (e) => {
+    const h = JSON.parse(e.data)
+    // сервер перезапустили — номера событий пошли заново
+    if (boot && h.boot !== boot) { resetAll(); lastId = 0 }
+    boot = h.boot
+    setLink(true, 'ONLINE')
+  })
+  es.onmessage = (e) => {
+    let ev
+    try { ev = JSON.parse(e.data) } catch { return }
+    if (ev._id && ev._id <= lastId) return // после переподключения сервер шлёт историю ещё раз
+    lastId = ev._id || lastId
+    handle(ev)
+  }
+  es.onerror = () => setLink(false, 'RECONNECTING')
+}
+
+function demo() {
+  $('demoTag').hidden = false
+  setLink(true, 'DEMO FEED')
+  const cwd = '/home/you/orbital-app'
+  const sid = 'demo-' + Math.random().toString(16).slice(2, 10)
+  const FILES = {
+    src: ['src/state.ts', 'src/ui/panel.tsx', 'src/net/socket.ts', 'src/main.ts'],
+    server: ['server/index.ts', 'server/routes/auth.ts', 'server/db.ts'],
+    tests: ['tests/state.test.ts', 'tests/socket.test.ts'],
+    docs: ['docs/ARCHITECTURE.md'],
+    scripts: ['scripts/build.mjs'],
+    '.': ['package.json', 'README.md'],
+  }
+  const EDITS = [
+    ['export function reduce(state, action) {\n  return state\n}', 'export function reduce(state: State, action: Action): State {\n  if (action.type === "reset") return initial\n  return { ...state, ...action.patch }\n}'],
+    ['const RETRY = 3', 'const RETRY = 5\nconst BACKOFF_MS = 400'],
+    ['  socket.on("close", reconnect)', '  socket.on("close", () => setTimeout(reconnect, backoff()))'],
+    ['## Setup\nnpm i', '## Setup\nnpm ci\nnpm run dev'],
+  ]
+  const PROMPTS = ['почини переподключение сокета и добавь тест', 'зачем тут any? типизируй reducer', 'обнови README под новый запуск']
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)]
+  const abs = (f) => cwd + '/' + f
+  let id = 0
+  const emit = (ev) => handle({ session_id: sid, cwd, _id: ++id, _ts: Date.now(), ...ev })
+  const tool = (name, input, fail) => [
+    { hook_event_name: 'PreToolUse', tool_name: name, tool_input: input },
+    fail
+      ? { hook_event_name: 'PostToolUseFailure', tool_name: name, tool_input: input, error: name === 'Bash' ? 'Exit code 1: 2 tests failed' : 'File has been modified since read' }
+      : { hook_event_name: 'PostToolUse', tool_name: name, tool_input: input, tool_response: { success: true } },
+  ]
+  function script() {
+    const folders = Object.keys(FILES)
+    const f1 = pick(FILES.src)
+    const f2 = pick(FILES[pick(['server', 'tests', 'docs', '.'])])
+    const e = pick(EDITS)
+    const fail = Math.random() < 0.35
+    return [
+      { hook_event_name: 'UserPromptSubmit', prompt: pick(PROMPTS) },
+      ...tool('Glob', { pattern: 'src/**/*.ts' }),
+      ...tool('Read', { file_path: abs(f1) }),
+      ...tool('Read', { file_path: abs(pick(FILES[pick(folders)])) }),
+      ...tool('Grep', { pattern: 'reconnect|backoff', path: abs(pick(['src', 'server'])) }),
+      ...(Math.random() < 0.5 ? [{ hook_event_name: 'SubagentStart', agent_type: 'Explore', agent_id: 'a1' }, ...tool('Read', { file_path: abs(pick(FILES.server)) }), { hook_event_name: 'SubagentStop', agent_type: 'Explore', agent_id: 'a1' }] : []),
+      ...tool('Edit', { file_path: abs(f1), old_string: e[0], new_string: e[1] }),
+      ...tool('Edit', { file_path: abs(f2), old_string: pick(EDITS)[0], new_string: pick(EDITS)[1] }),
+      ...(Math.random() < 0.5 ? tool('Write', { file_path: abs(pick(FILES.tests)), content: 'import { reduce } from "../src/state"\n\ntest("reset", () => {\n  expect(reduce(s, { type: "reset" })).toEqual(initial)\n})' }) : []),
+      ...tool('Bash', { command: 'npm test -- --run', description: 'Run the test suite' }, fail),
+      ...(fail ? [...tool('Edit', { file_path: abs(f1), old_string: e[1], new_string: e[1] + '\n// fixed' }), ...tool('Bash', { command: 'npm test -- --run', description: 'Re-run the tests' })] : []),
+      ...tool('Bash', { command: 'npx tsc --noEmit', description: 'Typecheck' }),
+      { hook_event_name: 'Stop', last_assistant_message: fail ? 'Починил переподключение, один тест падал — исправил, всё зелёное.' : 'Готово: переподключение с backoff, тест добавлен.' },
+    ]
+  }
+  emit({ hook_event_name: 'SessionStart', source: 'startup' })
+  let queue = []
+  ;(function next() {
+    if (!queue.length) queue = script()
+    const ev = queue.shift()
+    emit(ev)
+    const delay = ev.hook_event_name === 'Stop' ? 4200 : ev.hook_event_name === 'PreToolUse' ? 500 + Math.random() * 900 : 260 + Math.random() * 520
+    setTimeout(next, delay)
+  })()
+}
+
+if (params.get('demo') === '1') demo()
+else live()
+</script>
+</body>
+</html>
