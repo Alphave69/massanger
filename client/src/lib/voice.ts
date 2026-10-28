@@ -470,15 +470,27 @@ async function tuneScreenSender(sender: RTCRtpSender, { maxHeight, maxBitrate }:
 }
 
 /**
- * Убрать камеру/экран из соединения. Transceiver останавливаем, а не просто снимаем дорожку:
- * тогда его место в SDP переиспользуется и описание соединения не растёт с каждым включением.
+ * Убрать камеру/экран из соединения.
+ * addTrack сажает нашу дорожку на свободное «встречное» место, если оно есть, — то самое, по которому к нам идёт
+ * экран или камера собеседника. Остановить такое место целиком — оборвать и его картинку («Ждём картинку…»
+ * у чужой демонстрации, как только выключил свою). Поэтому: по месту что-то приходит — только снимаем свою
+ * дорожку и оставляем его на приём; было только наше — останавливаем, тогда оно переиспользуется и описание
+ * соединения не растёт с каждым включением.
+ * Снова на такое место не садимся: Chrome при следующей договорённости возвращает ему прежний id потока
+ * (setStreams не держится), и собеседник не узнал бы новую демонстрацию. Следующее включение — новое место.
  */
 function dropSenders(peer: Peer, senders: RTCRtpSender[]) {
   for (const sender of senders) {
     const transceiver = peer.pc.getTransceivers().find((t) => t.sender === sender)
     try {
-      if (transceiver?.stop) transceiver.stop()
-      else peer.pc.removeTrack(sender)
+      if (!transceiver?.stop) {
+        peer.pc.removeTrack(sender)
+      } else if (transceiver.currentDirection === 'sendrecv' || transceiver.currentDirection === 'recvonly') {
+        void sender.replaceTrack(null).catch(() => {})
+        transceiver.direction = 'recvonly'
+      } else {
+        transceiver.stop()
+      }
     } catch {
       // соединение уже закрыто
     }
