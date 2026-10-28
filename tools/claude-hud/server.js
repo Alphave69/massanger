@@ -3,16 +3,21 @@
 //   POST /hook   — сюда шлют события хуки Claude Code (сразу отвечаем 200 {})
 //   GET  /stream — Server-Sent Events: сначала последние события, потом живые
 //   GET  /       — страница public/index.html
-// Запуск: node server.js  (порт 4317, можно PORT=... node server.js)
+// Запуск: node server.js               — в этом окне (порт 4317, другой: PORT=4318 или --port=4318)
+//         node server.js --background  — в фоне без окна (если ещё не запущен), лог в hud.log
+//         node server.js --stop        — остановить фоновый
 
 'use strict'
 
 const http = require('node:http')
 const fs = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
+const { spawn } = require('node:child_process')
 
-const PORT = Number(process.env.PORT) || 4317
+const portArg = process.argv.find((a) => a.startsWith('--port='))
+const PORT = Number(portArg && portArg.slice(7)) || Number(process.env.PORT) || 4317
 // только этот компьютер: хуки и браузер — локальные (см. listen внизу)
 const HOST = process.env.HOST || ''
 const PAGE = path.join(__dirname, 'public', 'index.html')
@@ -158,11 +163,37 @@ function onPage(res) {
   })
 }
 
+// ---------- остановка ----------
+// Остановить сервер может только тот, кто прочитал токен из файла (то есть node server.js --stop на этом
+// компьютере). Чужой сайт в браузере тоже может слать запросы на localhost, но токена он не знает
+const TOKEN_FILE = path.join(os.tmpdir(), `claude-hud-${PORT}.token`)
+const TOKEN = crypto.randomBytes(16).toString('hex')
+
+function onShutdown(req, res) {
+  const got = Buffer.from(String(req.headers['x-hud-token'] || ''))
+  const want = Buffer.from(TOKEN)
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
+    return res.end('forbidden')
+  }
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+  res.end('bye', () => process.exit(0))
+}
+
+function forgetToken() {
+  try {
+    if (fs.readFileSync(TOKEN_FILE, 'utf8').trim() === TOKEN) fs.unlinkSync(TOKEN_FILE)
+  } catch {
+    // файла уже нет
+  }
+}
+
 function route(req, res) {
   const { pathname } = new URL(req.url, 'http://x')
   if (req.method === 'POST' && pathname === '/hook') return onHook(req, res)
   if (req.method === 'GET' && pathname === '/stream') return onStream(req, res)
   if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) return onPage(res)
+  if (req.method === 'POST' && pathname === '/shutdown') return onShutdown(req, res)
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
   res.end('not found')
 }
@@ -190,12 +221,88 @@ function listen(host, required) {
     throw err
   })
   server.listen(PORT, host, () => {
-    if (required) console.log(`Claude HUD → http://localhost:${PORT}   (демо: http://localhost:${PORT}/?demo=1)`)
+    if (!required) return
+    fs.writeFileSync(TOKEN_FILE, TOKEN, { mode: 0o600 })
+    process.on('exit', forgetToken)
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0))
+    console.log(`Claude HUD → http://localhost:${PORT}   (демо: http://localhost:${PORT}/?demo=1)   ${new Date().toLocaleString('ru-RU')}`)
   })
 }
 
-if (HOST) listen(HOST, true)
-else {
-  listen('127.0.0.1', true)
-  listen('::1', false)
+function serve() {
+  if (HOST) listen(HOST, true)
+  else {
+    listen('127.0.0.1', true)
+    listen('::1', false)
+  }
 }
+
+// ---------- фон и остановка из командной строки ----------
+
+const base = `http://127.0.0.1:${PORT}`
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/** На порту отвечает именно Claude HUD (а не какая-то другая программа) */
+async function running() {
+  try {
+    const res = await fetch(base + '/', { signal: AbortSignal.timeout(1000) })
+    return res.ok && (await res.text()).includes('<title>Claude HUD</title>')
+  } catch {
+    return false
+  }
+}
+
+async function background() {
+  if (await running()) return console.log(`Claude HUD уже работает → http://localhost:${PORT}`)
+  const logFile = path.join(__dirname, 'hud.log')
+  try {
+    // лог не копим бесконечно
+    if (fs.statSync(logFile).size > 1024 * 1024) fs.truncateSync(logFile, 0)
+  } catch {
+    // лога ещё нет
+  }
+  const log = fs.openSync(logFile, 'a')
+  // windowsHide — без консольного окна; detached — живёт и после того, как это окно закроется
+  const child = spawn(process.execPath, [__filename, `--port=${PORT}`], {
+    cwd: __dirname,
+    detached: true,
+    windowsHide: true,
+    stdio: ['ignore', log, log],
+  })
+  child.unref()
+  for (let i = 0; i < 30; i++) {
+    await sleep(200)
+    if (await running()) return console.log(`Claude HUD запущен в фоне → http://localhost:${PORT}`)
+  }
+  console.error(`Claude HUD не запустился — подробности в ${logFile}`)
+  process.exitCode = 1
+}
+
+async function stop() {
+  let token = ''
+  try {
+    token = fs.readFileSync(TOKEN_FILE, 'utf8').trim()
+  } catch {
+    // файла нет — значит, не запущен
+  }
+  if (token) {
+    try {
+      const res = await fetch(base + '/shutdown', { method: 'POST', headers: { 'x-hud-token': token }, signal: AbortSignal.timeout(2000) })
+      if (res.ok) {
+        for (let i = 0; i < 10 && (await running()); i++) await sleep(100)
+        return console.log('Claude HUD остановлен')
+      }
+    } catch {
+      // сервер уже не отвечает
+    }
+  }
+  console.log(
+    (await running())
+      ? 'Claude HUD работает, но остановить его отсюда не вышло — закрой его окно или завершь «Node.js» в Диспетчере задач'
+      : 'Claude HUD не запущен',
+  )
+}
+
+if (process.argv.includes('--background')) background()
+else if (process.argv.includes('--stop')) stop()
+else serve()
