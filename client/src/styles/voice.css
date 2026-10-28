@@ -419,9 +419,35 @@
   justify-self: center;
 }
 
-/* Кого-то смотрим крупно (обычно демонстрацию экрана) — сцене нужно больше места */
-.stage--call.has-focus {
+/* Кого-то смотрим крупно или кто-то показывает экран — сцене нужно больше места */
+.stage--call.has-focus,
+.stage--call.has-screens {
   height: clamp(320px, 64vh, 780px);
+}
+
+/* Демонстрации — рядом и как можно крупнее: сколько в ряд и размер плитки считает VoiceStage (fitTiles) */
+.stage__screens {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.stage__screens-rows {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.stage__screens .tile {
+  flex: none;
+  width: var(--tw, 100%);
+  height: var(--th, auto);
+  aspect-ratio: 16 / 9;
 }
 
 .stage.has-focus .stage__tiles > .tile {
@@ -433,8 +459,23 @@
   flex: none;
   height: 110px;
   display: flex;
+  justify-content: safe center;
   gap: 10px;
   overflow-x: auto;
+}
+
+/* в полоске плитки маленькие — цифры демонстрации там не нужны */
+.stage__strip .tile__stats {
+  display: none;
+}
+
+/* аватарка в полоске — помельче и чуть выше, чтобы подпись с именем её не закрывала */
+.stage__strip .tile__face {
+  translate: 0 -10px;
+}
+
+.stage__strip .tile__face .avatar {
+  scale: 0.72;
 }
 
 .stage__strip .tile {
@@ -443,7 +484,8 @@
   height: 100%;
 }
 
-.stage--call.has-focus .stage__strip {
+.stage--call.has-focus .stage__strip,
+.stage--call.has-screens .stage__strip {
   height: 80px;
 }
 
@@ -514,6 +556,42 @@
 
 .tile__video.is-contain {
   object-fit: contain;
+}
+
+/* показывает экран и включил камеру — камера окошком в правом нижнем углу */
+.tile__pip {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: clamp(88px, 22%, 240px);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: calc(12px * var(--rk));
+  border: 1px solid var(--line-3);
+  background: #000;
+  box-shadow: 0 8px 24px rgb(var(--shade-rgb) / calc(0.6 * var(--shade-k)));
+  pointer-events: none;
+}
+
+.stage__strip .tile__pip {
+  right: 6px;
+  bottom: 6px;
+  width: 34%;
+  border-radius: calc(7px * var(--rk));
+}
+
+/* метка «экран» у того, кто показывает */
+.tile__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: calc(6px * var(--rk));
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 10px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
 .tile:fullscreen {
@@ -623,6 +701,11 @@
   touch-action: manipulation;
 }
 
+/* одна аватарка — крупно смотреть нечего */
+.stage .tile:not(.tile--screen):not(:has(> video)) {
+  cursor: default;
+}
+
 .stage .tile:fullscreen {
   cursor: default;
 }
@@ -639,36 +722,6 @@
 .tile__tool.is-active {
   background: var(--accent);
   color: var(--on-accent);
-}
-
-/* Чужая демонстрация в сетке: подсказка «Смотреть» по наведению */
-.tile__watch {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border-radius: calc(99px * var(--rk));
-  background: rgb(var(--bg-rgb) / 0.78);
-  border: 1px solid var(--line-3);
-  font: 600 12px var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text);
-  opacity: 0;
-  scale: 0.92;
-  pointer-events: none;
-  transition:
-    opacity 0.15s ease,
-    scale 0.25s var(--ease-spring);
-}
-
-.tile:hover .tile__watch {
-  opacity: 1;
-  scale: 1;
 }
 
 /* Лобби голосового канала (ещё не зашли) */

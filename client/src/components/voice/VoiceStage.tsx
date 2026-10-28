@@ -12,15 +12,55 @@ import { VoiceControls } from './VoiceControls'
 
 const EMPTY: VoiceMember[] = []
 
-interface TileInfo {
-  key: string
-  member: VoiceMember
-  kind: 'person' | 'screen'
+/** Чем человек сейчас «светится» в плитке: экраном, камерой или аватаркой */
+const showsScreen = (m: VoiceMember) => m.screen
+const showsVideo = (m: VoiceMember) => m.screen || m.video
+
+const GAP = 10
+
+/** Самая крупная плитка 16:9, когда n плиток идут по cols в ряд в коробке W×H */
+function tileFor(n: number, cols: number, width: number, height: number) {
+  const rows = Math.ceil(n / cols)
+  const w = Math.max(0, Math.min((width - GAP * (cols - 1)) / cols, ((height - GAP * (rows - 1)) / rows) * (16 / 9)))
+  return { cols, w: Math.floor(w), h: Math.floor((w * 9) / 16) }
 }
 
 /**
- * «Сцена» звонка: плитки участников (аватар или видео, свечение у говорящего), демонстрации экрана,
- * управление. variant=channel — на весь экран голосового канала, call — над перепиской в личке/группе.
+ * Раскладка демонстраций. На обычной, «лежачей» сцене — рядом: две бок о бок, три-четыре по двое, дальше по трое.
+ * На «стоячей» (телефон) рядом они вышли бы крошечными — там выбираем, при скольких колонках плитки крупнее всего
+ */
+function fitTiles(n: number, width: number, height: number) {
+  if (height <= width) return tileFor(n, n === 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4, width, height)
+  let best = tileFor(n, 1, width, height)
+  for (let cols = 2; cols <= n; cols++) {
+    const next = tileFor(n, cols, width, height)
+    if (next.w > best.w) best = next
+  }
+  return best
+}
+
+/** Размер блока на странице (следим за ним: окно тянут, панели открывают) */
+function useBoxSize() {
+  // ref-колбэк: блок появляется и пропадает вместе с раскладкой — следим за тем, который сейчас на странице
+  const [el, ref] = useState<HTMLDivElement | null>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  useEffect(() => {
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      setSize((s) => (Math.abs(s.width - width) < 1 && Math.abs(s.height - height) < 1 ? s : { width, height }))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return { ref, ...size }
+}
+
+/**
+ * «Сцена» звонка: по плитке на человека — аватар, камера или его демонстрация экрана прямо в его плитке
+ * (камера тогда — окошком в углу). Демонстрации встают рядом и крупно, остальные — полоской под ними;
+ * щелчок по плитке — она одна крупно, ещё щелчок — обратно, двойной — во весь экран.
+ * variant=channel — на весь экран голосового канала, call — над перепиской в личке/группе.
  */
 export function VoiceStage({ roomId, variant }: { roomId: string; variant: 'channel' | 'call' }) {
   const members = useVoice((s) => s.rooms[roomId] ?? EMPTY)
@@ -30,6 +70,7 @@ export function VoiceStage({ roomId, variant }: { roomId: string; variant: 'chan
   const meId = useChat((s) => s.me!.id)
   // Голосовой канал сервера (в личках и группах — undefined): от него зависят права
   const guild = useChat((s) => guildOfChannel(s.guilds, roomId))
+  /** Кого смотрим крупно (id человека) */
   const [focus, setFocus] = useState<string | null>(null)
   /** Плитка, которую развернуть во весь экран, как только она станет крупной (двойной клик) */
   const [fullKey, setFullKey] = useState<string | null>(null)
@@ -37,42 +78,37 @@ export function VoiceStage({ roomId, variant }: { roomId: string; variant: 'chan
   const watch = useVoice((s) => (s.watch?.roomId === roomId ? s.watch.userId : null))
   const inRoom = myRoom === roomId
   const mobile = useIsMobile()
+  const screensBox = useBoxSize()
 
   // Пока сервер не подтвердил вход — показываем себя заранее
   const list = inRoom && !members.some((m) => m.userId === meId) ? [...members, placeholder(meId)] : members
-  const tiles: TileInfo[] = list.flatMap((m) => [
-    { key: `${m.userId}:person`, member: m, kind: 'person' as const },
-    ...(m.screen ? [{ key: `${m.userId}:screen`, member: m, kind: 'screen' as const }] : []),
-  ])
-  const focused = tiles.find((t) => t.key === focus)
-  const gridCount = tiles.length - (focused ? 1 : 0)
+  const focused = list.find((m) => m.userId === focus)
+  const sharing = list.filter(showsScreen)
+  const rest = list.filter((m) => !showsScreen(m))
   // Звонок в личке — сцена низкая и широкая: до трёх плиток в ряд, дальше — в два ряда
   // На телефоне экран узкий — не больше двух в ряд
+  const gridCount = list.length
   const cols = variant === 'call' ? (mobile ? Math.min(Math.max(gridCount, 1), 2) : gridCount <= 3 ? Math.max(gridCount, 1) : Math.ceil(gridCount / 2)) : undefined
+  const fit = sharing.length ? fitTiles(sharing.length, screensBox.width, screensBox.height) : null
 
-  const tileKeys = tiles.map((t) => t.key).join('|')
-  /** Чужие демонстрации, которые уже видели: новая выводится крупно сама (если крупно никого нет) */
-  const seenScreens = useRef(new Set<string>())
+  // Крупно смотрели того, кто выключил демонстрацию (и камеры нет) — смотреть больше нечего, возвращаем всех
+  const focusAlive = focused ? showsVideo(focused) : true
   useEffect(() => {
-    const keys = tileKeys.split('|')
-    const screens = keys.filter((k) => k.endsWith(':screen') && k !== `${meId}:screen`)
-    const fresh = screens.find((k) => !seenScreens.current.has(k))
-    seenScreens.current = new Set(screens)
-    setFocus((f) => {
-      if (f && keys.includes(f)) return f
-      // крупная плитка ушла — показываем следующую демонстрацию, если есть; свернул сам — не навязываем
-      if (f) return fresh ?? screens[0] ?? null
-      return fresh ?? null
-    })
-  }, [tileKeys, meId])
+    if (focus && !focusAlive) setFocus(null)
+  }, [focus, focusAlive])
+  // ушёл из комнаты — тоже
+  const memberKeys = list.map((m) => m.userId).join('|')
+  useEffect(() => {
+    if (focus && !memberKeys.split('|').includes(focus)) setFocus(null)
+  }, [focus, memberKeys])
 
-  // Пришли по метке «в эфире» — его экран крупно (когда мы в комнате и экран есть)
+  // Пришли по метке «в эфире» — его экран крупно (когда мы в комнате и он показывает)
+  const watchSharing = Boolean(watch && list.find((m) => m.userId === watch)?.screen)
   useEffect(() => {
     if (!watch || !inRoom) return
-    const key = `${watch}:screen`
-    if (tileKeys.split('|').includes(key)) setFocus(key)
+    if (watchSharing) setFocus(watch)
     clearWatch()
-  }, [watch, inRoom, tileKeys])
+  }, [watch, inRoom, watchSharing])
 
   // Щелчок по крупной плитке сворачивает её не сразу: вдруг это начало двойного щелчка (во весь экран)
   const unfocusTimer = useRef(0)
@@ -131,33 +167,44 @@ export function VoiceStage({ roomId, variant }: { roomId: string; variant: 'chan
     )
   }
 
+  const tile = (m: VoiceMember, extra?: Partial<TileProps>) => (
+    <Tile key={m.userId} member={m} roomId={roomId} onToggleFocus={() => toggleFocus(m.userId)} onFullscreen={() => fullscreen(m.userId)} {...extra} />
+  )
+  // крупно: один; остальные — полоской (сначала те, кто показывает экран)
+  const stripList = focused ? [...sharing, ...rest].filter((m) => m.userId !== focused.userId) : rest
+  const layout = focused ? 'focus' : sharing.length ? 'screens' : 'grid'
+
   return (
-    <div className={`stage stage--${variant}${focused ? ' has-focus' : ''}`}>
+    <div className={`stage stage--${variant}${layout === 'focus' ? ' has-focus' : ''}${layout === 'screens' ? ' has-screens' : ''}`}>
       {status === 'connecting' && inRoom && <div className="stage__status">Подключаемся…</div>}
       {calling && <div className="stage__status stage__status--calling">Звоним…</div>}
       <div className="stage__tiles">
-        {focused && (
-          <Tile
-            info={focused}
-            roomId={roomId}
-            focused
-            onToggleFocus={() => toggleFocus(focused.key)}
-            onUnfocus={() => setFocus(null)}
-            onFullscreen={() => fullscreen(focused.key)}
-            wantFullscreen={fullKey === focused.key}
-            onFullscreenDone={() => setFullKey(null)}
-          />
+        {layout === 'focus' &&
+          focused &&
+          tile(focused, {
+            focused: true,
+            onUnfocus: () => setFocus(null),
+            wantFullscreen: fullKey === focused.userId,
+            onFullscreenDone: () => setFullKey(null),
+          })}
+        {layout === 'screens' && (
+          <div ref={screensBox.ref} className="stage__screens">
+            {/* ряды по cols плиток; неполный последний ряд — по центру */}
+            <div
+              className="stage__screens-rows"
+              style={fit && fit.w > 0 ? ({ '--tw': `${fit.w}px`, '--th': `${fit.h}px`, maxWidth: fit.cols * fit.w + (fit.cols - 1) * GAP } as CSSProperties) : undefined}
+            >
+              {sharing.map((m) => tile(m))}
+            </div>
+          </div>
         )}
-        <div
-          className={focused ? 'stage__strip' : `stage__grid stage__grid--${Math.min(tiles.length, 9)}`}
-          style={cols && !focused ? ({ '--cols': cols } as CSSProperties) : undefined}
-        >
-          {tiles
-            .filter((t) => t.key !== focused?.key)
-            .map((t) => (
-              <Tile key={t.key} info={t} roomId={roomId} onToggleFocus={() => toggleFocus(t.key)} onFullscreen={() => fullscreen(t.key)} />
-            ))}
-        </div>
+        {layout === 'grid' ? (
+          <div className={`stage__grid stage__grid--${Math.min(list.length, 9)}`} style={cols ? ({ '--cols': cols } as CSSProperties) : undefined}>
+            {list.map((m) => tile(m))}
+          </div>
+        ) : (
+          stripList.length > 0 && <div className="stage__strip">{stripList.map((m) => tile(m))}</div>
+        )}
       </div>
       {inRoom && <VoiceControls compact={variant === 'call'} />}
     </div>
@@ -182,10 +229,10 @@ function LobbyAvatar({ userId }: { userId: string }) {
 }
 
 interface TileProps {
-  info: TileInfo
+  member: VoiceMember
   roomId: string
   focused?: boolean
-  /** Щелчок по плитке: крупно ↔ обратно в сетку */
+  /** Щелчок по плитке: крупно ↔ обратно */
   onToggleFocus: () => void
   /** «Свернуть» кнопкой — сразу */
   onUnfocus?: () => void
@@ -226,24 +273,24 @@ function ScreenStats({ userId, isMe }: { userId: string; isMe: boolean }) {
   return <span className="tile__stats">{text}</span>
 }
 
-function Tile({ info, roomId, focused, onToggleFocus, onUnfocus, onFullscreen, wantFullscreen, onFullscreenDone }: TileProps) {
-  const { member, kind } = info
+function Tile({ member, roomId, focused, onToggleFocus, onUnfocus, onFullscreen, wantFullscreen, onFullscreenDone }: TileProps) {
   const meId = useChat((s) => s.me!.id)
   const isMe = member.userId === meId
   const user = useChat((s) => s.users[member.userId])
-  const speaking = useVoice((s) => kind === 'person' && Boolean(s.speaking[member.userId]))
-  const stream = useVoice((s) => {
-    if (kind === 'screen') return isMe ? s.localScreen : (s.remoteStreams[member.screenStream ?? ''] ?? null)
-    if (!member.video) return null
-    return isMe ? s.localCamera : (s.remoteStreams[member.cameraStream ?? ''] ?? null)
-  })
+  const speaking = useVoice((s) => Boolean(s.speaking[member.userId]))
+  const sharing = member.screen
+  const screen = useVoice((s) => (!sharing ? null : isMe ? s.localScreen : (s.remoteStreams[member.screenStream ?? ''] ?? null)))
+  const camera = useVoice((s) => (!member.video ? null : isMe ? s.localCamera : (s.remoteStreams[member.cameraStream ?? ''] ?? null)))
   // своя камера, переключённая на лету (та же MediaStream с новой дорожкой), — видео надо перезапустить
-  const rev = useVoice((s) => (isMe && kind === 'person' ? s.cameraRev : 0))
+  const rev = useVoice((s) => (isMe ? s.cameraRev : 0))
   const peerState = useVoice((s) => (isMe ? 'connected' : s.peerStates[member.userId]))
-  const localMuted = useVoice((s) => Boolean(kind === 'person' ? s.localMutes[member.userId] : s.screenMutes[member.userId]))
+  const voiceMuted = useVoice((s) => Boolean(s.localMutes[member.userId]))
+  const screenMuted = useVoice((s) => sharing && Boolean(s.screenMutes[member.userId]))
   const menuOpen = useVoiceMenu((s) => s.menu?.userId === member.userId && s.menu.roomId === roomId)
   const name = user?.displayName ?? '…'
   const tileRef = useRef<HTMLDivElement>(null)
+  /** Главное в плитке: экран, если показывает, иначе камера */
+  const main = sharing ? screen : camera
 
   // Двойной щелчок по плитке из сетки: она стала крупной — теперь во весь экран (жест пользователя ещё действует)
   useEffect(() => {
@@ -252,7 +299,7 @@ function Tile({ info, roomId, focused, onToggleFocus, onUnfocus, onFullscreen, w
     void tileRef.current?.requestFullscreen?.().catch(() => {})
   }, [wantFullscreen, onFullscreenDone])
 
-  // Правый клик и долгое нажатие пальцем — меню человека (громкость, профиль, модерация)
+  // Правый клик и долгое нажатие пальцем — меню человека (громкость голоса и экрана, профиль, модерация)
   const openMenu = (x: number, y: number) => voiceMenu.open(member.userId, roomId, { kind: 'point', x, y })
   const press = useLongPress(openMenu)
   /** Во весь экран меню не видно (оно живёт поверх страницы) — сначала выходим, потом открываем */
@@ -273,57 +320,66 @@ function Tile({ info, roomId, focused, onToggleFocus, onUnfocus, onFullscreen, w
     })
   }
 
-  const canFullscreen = document.fullscreenEnabled && (focused || Boolean(stream))
+  const canFullscreen = document.fullscreenEnabled && (focused || Boolean(main))
+  // крупно смотреть есть что, только если есть картинка (или вот-вот будет — демонстрация уже идёт)
+  const canFocus = focused || sharing || Boolean(main)
   const toggleFullscreen = () => (document.fullscreenElement ? void document.exitFullscreen().catch(() => {}) : onFullscreen())
 
   return (
     <div
       ref={tileRef}
-      className={`tile${speaking ? ' is-speaking' : ''}${kind === 'screen' ? ' tile--screen' : ''}${focused ? ' tile--focused' : ''}${menuOpen ? ' is-menu' : ''}`}
-      data-tile={info.key}
+      className={`tile${speaking ? ' is-speaking' : ''}${sharing ? ' tile--screen' : ''}${focused ? ' tile--focused' : ''}${menuOpen ? ' is-menu' : ''}`}
+      data-tile={member.userId}
       {...press.handlers}
       onClick={(e) => {
         // второй щелчок двойного — не «крупно/обратно», а во весь экран (это сделает onDoubleClick)
-        if (e.detail > 1 || isControl(e.target) || document.fullscreenElement) return
+        if (e.detail > 1 || isControl(e.target) || document.fullscreenElement || !canFocus) return
         onToggleFocus()
       }}
       onDoubleClick={(e) => !isControl(e.target) && toggleFullscreen()}
       onContextMenu={onContextMenu}
     >
-      {stream ? (
-        <VideoView stream={stream} rev={rev} mirrored={isMe && kind === 'person'} contain={kind === 'screen' || Boolean(focused)} />
+      {main ? (
+        <VideoView stream={main} rev={sharing ? 0 : rev} mirrored={isMe && !sharing} contain={sharing || Boolean(focused)} />
       ) : (
         <div className="tile__face">
           {user && <Avatar user={user} size={focused ? 112 : 72} />}
-          {kind === 'screen' && <span className="tile__wait">Ждём картинку…</span>}
+          {sharing && <span className="tile__wait">Ждём картинку…</span>}
         </div>
       )}
-      {kind === 'screen' && stream && <ScreenStats userId={member.userId} isMe={isMe} />}
-      {/* чужая демонстрация в сетке — подсказка, что её можно открыть щелчком */}
-      {kind === 'screen' && !focused && !isMe && (
-        <span className="tile__watch" aria-hidden="true">
-          <Maximize2 size={14} /> Смотреть
-        </span>
+      {/* показывает экран и включил камеру — камера окошком в углу */}
+      {sharing && camera && (
+        <div className="tile__pip">
+          <VideoView stream={camera} rev={rev} mirrored={isMe} contain={false} />
+        </div>
       )}
+      {sharing && screen && <ScreenStats userId={member.userId} isMe={isMe} />}
       <div className="tile__label">
-        {kind === 'screen' && <MonitorUp size={14} />}
-        <span className="truncate">{kind === 'screen' ? `Экран · ${name}` : isMe ? `${name} (ты)` : name}</span>
-        {kind === 'person' && member.serverMuted && (
+        {sharing && (
+          <span className="tile__live" data-tip={isMe ? 'Ты показываешь экран' : 'Показывает экран'}>
+            <MonitorUp size={13} /> экран
+          </span>
+        )}
+        <span className="truncate">{isMe ? `${name} (ты)` : name}</span>
+        {member.serverMuted && (
           <span className="tile__srv" data-tip="Заглушён на сервере">
             <MicOff size={14} />
           </span>
         )}
-        {kind === 'person' && member.muted && !member.serverMuted && <MicOff size={14} />}
-        {kind === 'person' && member.deafened && <HeadphoneOff size={14} />}
-        {localMuted && (
+        {member.muted && !member.serverMuted && <MicOff size={14} />}
+        {member.deafened && <HeadphoneOff size={14} />}
+        {voiceMuted && (
           <span className="tile__tag">
-            <VolumeX size={12} /> {kind === 'screen' ? 'без звука' : 'заглушён'}
+            <VolumeX size={12} /> заглушён
+          </span>
+        )}
+        {screenMuted && (
+          <span className="tile__tag">
+            <VolumeX size={12} /> экран без звука
           </span>
         )}
       </div>
-      {!isMe && kind === 'person' && peerState && peerState !== 'connected' && (
-        <span className="tile__state">{peerState === 'failed' ? 'нет связи' : 'подключаемся…'}</span>
-      )}
+      {!isMe && peerState && peerState !== 'connected' && <span className="tile__state">{peerState === 'failed' ? 'нет связи' : 'подключаемся…'}</span>}
       <div className="tile__tools">
         {/* то же меню, что по правому клику, — чтобы его было видно */}
         <button
@@ -346,14 +402,16 @@ function Tile({ info, roomId, focused, onToggleFocus, onUnfocus, onFullscreen, w
             <Fullscreen size={15} />
           </button>
         )}
-        <button
-          className="tile__tool"
-          onClick={focused ? onUnfocus : onToggleFocus}
-          data-tip={focused ? 'Свернуть' : 'Крупно'}
-          aria-label={focused ? 'Свернуть' : 'Крупно'}
-        >
-          {focused ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-        </button>
+        {canFocus && (
+          <button
+            className="tile__tool"
+            onClick={focused ? onUnfocus : onToggleFocus}
+            data-tip={focused ? 'Свернуть' : 'Крупно'}
+            aria-label={focused ? 'Свернуть' : 'Крупно'}
+          >
+            {focused ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
+        )}
       </div>
     </div>
   )
