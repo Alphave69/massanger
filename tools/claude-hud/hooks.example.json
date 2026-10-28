@@ -1,36 +1,28 @@
 {
   "hooks": {
     "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "curl -s -m 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://localhost:4317/hook >/dev/null 2>&1; exit 0",
-            "timeout": 3
-          }
-        ]
-      }
+      {"hooks": [{"type": "command", "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c).on('end',()=>fetch('http://localhost:4317/hook',{method:'POST',headers:{'content-type':'application/json'},body:d}).catch(()=>{}).finally(()=>process.exit(0)))\"", "timeout": 3}]}
     ],
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "http", "url": "http://localhost:4317/hook", "timeout": 2 }] }
+      {"hooks": [{"type": "http", "url": "http://localhost:4317/hook", "timeout": 2}]}
     ],
     "PreToolUse": [
-      { "matcher": "*", "hooks": [{ "type": "http", "url": "http://localhost:4317/hook", "timeout": 2 }] }
+      {"matcher": "*", "hooks": [{"type": "http", "url": "http://localhost:4317/hook", "timeout": 2}]}
     ],
     "PostToolUse": [
-      { "matcher": "*", "hooks": [{ "type": "http", "url": "http://localhost:4317/hook", "timeout": 2 }] }
+      {"matcher": "*", "hooks": [{"type": "http", "url": "http://localhost:4317/hook", "timeout": 2}]}
     ],
     "PostToolUseFailure": [
-      { "matcher": "*", "hooks": [{ "type": "http", "url": "http://localhost:4317/hook", "timeout": 2 }] }
+      {"matcher": "*", "hooks": [{"type": "http", "url": "http://localhost:4317/hook", "timeout": 2}]}
     ],
     "SubagentStart": [
-      { "hooks": [{ "type": "http", "url": "http://localhost:4317/hook", "timeout": 2 }] }
+      {"hooks": [{"type": "http", "url": "http://localhost:4317/hook", "timeout": 2}]}
     ],
     "SubagentStop": [
-      { "hooks": [{ "type": "http", "url": "http://localhost:4317/hook", "timeout": 2 }] }
+      {"hooks": [{"type": "http", "url": "http://localhost:4317/hook", "timeout": 2}]}
     ],
     "Stop": [
-      { "hooks": [{ "type": "http", "url": "http://localhost:4317/hook", "timeout": 2 }] }
+      {"hooks": [{"type": "http", "url": "http://localhost:4317/hook", "timeout": 2}]}
     ]
   }
 }
