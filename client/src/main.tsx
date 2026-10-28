@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './lib/settings' // применяет сохранённые настройки до первой отрисовки
+import { captureAddBotLink } from './lib/bots'
 import { App } from './App'
 // Шрифты лежат в проекте — не зависим от Google Fonts (из РФ они бывают недоступны)
 import '@fontsource/inter/400.css'
@@ -25,8 +26,12 @@ import './styles/eggs.css'
 import './styles/landing.css'
 import './styles/messages.css'
 import './styles/media.css'
+import './styles/bots.css'
 // последним: правки для телефона перекрывают остальное
 import './styles/mobile.css'
+
+// ?addbot=<id> — запомнить до входа в аккаунт и убрать из адреса
+captureAddBotLink()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,0 +1,1150 @@
+/* =====================================================================
+   Боты: значок «БОТ», ответы на команды, скрытые ответы, «думает…»,
+   настройки «Боты» (свои), настройки сервера → «Боты», окно «Добавить бота»
+   ===================================================================== */
+
+/* ============ значок «БОТ» у имени ============ */
+
+.bot-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 1.55em;
+  padding: 0 0.5em;
+  border-radius: calc(0.45em * var(--rk));
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--mono);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  box-shadow: 0 0 8px rgb(var(--glow-rgb) / calc(0.3 * var(--glow-k)));
+  user-select: none;
+}
+
+/* в чужом списке/подсказке значок стоит в одной строке с именем — ровно по центру */
+.mention-hint .user-tags,
+.member__name .user-tags,
+.bot-card__name .bot-tag,
+.addbot__name .bot-tag {
+  align-self: center;
+}
+
+/* ============ карточка профиля бота ============ */
+
+.profile__note--bot {
+  display: flex;
+  gap: 8px;
+  font: 12.5px/1.5 var(--font);
+  padding: 10px 12px;
+  border-radius: calc(12px * var(--rk));
+  border: 1px dashed var(--line-2);
+  color: var(--text-2);
+}
+
+.profile__note--bot svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* ============ ответ бота: «↳ Алиса использовал /roll» ============ */
+
+.ia-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 2px 0 3px;
+  padding: 0 6px 0 10px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.ia-head__arrow {
+  flex: none;
+  color: var(--text-3);
+}
+
+.ia-head__who {
+  flex: 0 1 auto;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.ia-head__who:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ia-head__verb {
+  flex: none;
+}
+
+.ia-head__cmd {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: calc(6px * var(--rk));
+  border: 1px solid var(--line-2);
+  font: 600 11.5px var(--mono);
+  color: var(--text-1);
+}
+
+/* ============ скрытый ответ: «видно только тебе» ============ */
+
+.bubble--ephemeral {
+  border-style: dashed;
+  border-color: var(--line-3);
+  background: rgb(var(--fg-rgb) / 0.035);
+}
+
+.ephemeral-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 3px 0 0 10px;
+  font: 11px var(--mono);
+  color: var(--text-3);
+}
+
+.ephemeral-note svg {
+  flex: none;
+}
+
+.ephemeral-note__dot {
+  opacity: 0.7;
+}
+
+.ephemeral-note__hide {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-3);
+}
+
+.ephemeral-note__hide:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+/* ============ подсказка «/»: команды ботов ============ */
+
+/* заголовок группы — аватарка и имя бота */
+.cmd-hints__head--bot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  font: 600 12px var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-1);
+}
+
+.cmd-hints__head--bot:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.cmd-hints__head--bot .bot-tag {
+  flex: none;
+}
+
+.cmd-hint--bot {
+  align-items: baseline;
+}
+
+.cmd-hint__bot {
+  /* имя бота короткое — сжимается описание, а не оно */
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 40%;
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.cmd-hint.is-active .cmd-hint__bot {
+  color: var(--text);
+}
+
+.cmd-hint__off {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+/* «Кубик думает…» — там же, где «печатает…» */
+.typing__bot b {
+  font-weight: 600;
+}
+
+/* ============ настройки → «Боты» ============ */
+
+.bots-docs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -8px 0 0;
+  padding: 12px 14px;
+  border-radius: calc(12px * var(--rk));
+  border: 1px dashed var(--line-2);
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+.bots-docs svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.bots-docs code {
+  padding: 1px 6px;
+  border-radius: calc(6px * var(--rk));
+  background: rgb(var(--fg-rgb) / 0.07);
+  font: 12.5px var(--mono);
+  color: var(--text);
+}
+
+/* --- токен: один раз, крупно --- */
+
+.token-box {
+  position: relative;
+  margin-top: 22px;
+  /* прокрутили к нему — не прячется под шапкой */
+  scroll-margin: 16px;
+  padding: 18px;
+  border-radius: calc(18px * var(--rk));
+  border: 1px solid var(--accent);
+  background: rgb(var(--solid-rgb) / 0.95);
+  box-shadow:
+    0 0 0 4px rgb(var(--accent-rgb) / 0.08),
+    0 0 40px rgb(var(--glow-rgb) / calc(0.14 * var(--glow-k)));
+  animation: rise-in 0.4s var(--ease-out);
+}
+
+.token-box__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.token-box__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: calc(11px * var(--rk));
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 18px rgb(var(--glow-rgb) / calc(0.35 * var(--glow-k)));
+}
+
+.token-box__title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.token-box__title b {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.token-box__title span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.token-box__token {
+  display: block;
+  margin: 14px 0 12px;
+  padding: 12px 14px;
+  border-radius: calc(12px * var(--rk));
+  border: 1px solid var(--line-2);
+  background: rgb(var(--fg-rgb) / 0.05);
+  font: 500 13.5px/1.5 var(--mono);
+  color: var(--text);
+  word-break: break-all;
+  user-select: all;
+}
+
+.token-box__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.token-box__warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.token-box__warn svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* --- копирование --- */
+
+.copy-btn.is-copied svg {
+  animation: pop-in 0.3s var(--ease-spring);
+}
+
+.copy-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.copy-field .set-group__title {
+  margin-bottom: 8px;
+}
+
+.copy-field__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: calc(12px * var(--rk));
+  border: 1px solid var(--line-2);
+  background: rgb(var(--fg-rgb) / 0.04);
+}
+
+.copy-field__value {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  font: 12.5px var(--mono);
+  color: var(--text);
+  user-select: all;
+  scrollbar-width: none;
+}
+
+.copy-field__value::-webkit-scrollbar {
+  display: none;
+}
+
+.copy-field__line .btn {
+  flex: none;
+}
+
+.copy-field__hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* --- создать --- */
+
+.bot-create {
+  display: flex;
+  gap: 10px;
+}
+
+.bot-create .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.bot-create .btn {
+  height: 46px;
+}
+
+.bot-create__error {
+  margin-top: 10px;
+}
+
+/* --- список ботов --- */
+
+.bot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bot-card {
+  position: relative;
+  border-radius: calc(16px * var(--rk));
+  border: 1px solid var(--line);
+  background: rgb(var(--fg-rgb) / 0.025);
+  animation: rise-in 0.4s var(--ease-out) both;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.bot-card.is-open {
+  border-color: var(--line-3);
+  background: rgb(var(--solid-rgb) / 0.9);
+}
+
+.bot-card--ghost {
+  height: 70px;
+  background: linear-gradient(90deg, rgb(var(--fg-rgb) / 0.03), rgb(var(--fg-rgb) / 0.07), rgb(var(--fg-rgb) / 0.03)) 0 0 / 200% 100%;
+  animation: bots-shimmer 1.4s linear infinite;
+}
+
+@keyframes bots-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.bot-card__head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 12px 12px;
+  border-radius: inherit;
+  text-align: left;
+}
+
+.bot-card__head:hover {
+  background: rgb(var(--fg-rgb) / 0.03);
+}
+
+.bot-card__who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bot-card__name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.bot-card__name .bot-tag {
+  flex: none;
+}
+
+.bot-card__sub {
+  font: 11.5px var(--mono);
+  color: var(--text-3);
+}
+
+.bot-card__facts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.bot-card__servers {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.bot-card__chevron {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 0.3s var(--ease-out);
+}
+
+.bot-card.is-open .bot-card__chevron {
+  transform: rotate(180deg);
+}
+
+/* в сети / не в сети */
+.bot-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 11px var(--mono);
+  color: var(--text-3);
+}
+
+.bot-state i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-3);
+}
+
+.bot-state.is-online {
+  color: var(--text-1);
+}
+
+.bot-state.is-online i {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 8px rgb(var(--glow-rgb) / var(--glow-k));
+}
+
+.bots-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 16px;
+  border-radius: calc(16px * var(--rk));
+  border: 1px dashed var(--line-2);
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.bots-empty b {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.bots-empty__icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: calc(16px * var(--rk));
+  background: rgb(var(--fg-rgb) / 0.06);
+  color: var(--text-2);
+}
+
+/* --- бот раскрыт: настройки --- */
+
+.bot-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 6px 16px 18px;
+  border-top: 1px solid var(--line);
+  animation: rise-in 0.3s var(--ease-out);
+}
+
+.bot-editor__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+  gap: 22px;
+  padding-top: 14px;
+}
+
+.bot-editor__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.bot-editor__save {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  animation: rise-in 0.25s var(--ease-out);
+}
+
+.bot-editor__save .form-error {
+  margin-right: auto;
+}
+
+.bot-editor__public {
+  padding: 4px 14px;
+  border-radius: calc(14px * var(--rk));
+  border: 1px solid var(--line);
+  background: rgb(var(--fg-rgb) / 0.025);
+}
+
+.bot-editor__ids {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.bot-editor__block .set-group__title {
+  margin-bottom: 10px;
+}
+
+.bot-editor__danger {
+  display: flex;
+  flex-direction: column;
+  border-radius: calc(14px * var(--rk));
+  border: 1px solid var(--line);
+}
+
+.bot-danger {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+}
+
+.bot-danger + .bot-danger {
+  border-top: 1px solid var(--line);
+}
+
+.bot-danger__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.bot-danger__text b {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.bot-danger__actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+/* --- слэш-команды (только просмотр) --- */
+
+.bot-cmds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bot-cmd {
+  padding: 9px 12px;
+  border-radius: calc(11px * var(--rk));
+  border: 1px solid var(--line);
+  background: rgb(var(--fg-rgb) / 0.02);
+}
+
+.bot-cmd__line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.bot-cmd__name {
+  font: 600 13px var(--mono);
+  color: var(--text);
+}
+
+.bot-cmd__args {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.bot-cmd__desc {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.bot-cmd__opts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--line-2);
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.bot-cmd__opts li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+
+.bot-cmd__opts code {
+  font: 600 11.5px var(--mono);
+  color: var(--text-1);
+}
+
+.bot-cmd__type {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.bot-cmds__empty {
+  margin: 0;
+}
+
+/* ============ настройки сервера → «Боты» ============ */
+
+.sbots-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 18px;
+}
+
+.sbot {
+  padding: 12px 14px 12px 12px;
+}
+
+.sbot__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sbot__avatar {
+  flex: none;
+  border-radius: var(--avatar-r);
+}
+
+.sbot__role {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0 56px;
+}
+
+.sbot__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 10.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+
+.sbot__role-hint {
+  font-size: 12px;
+}
+
+.sbot__read {
+  margin: 8px 0 0 56px;
+  padding: 2px 12px;
+  border-radius: calc(12px * var(--rk));
+  border: 1px solid var(--line);
+  background: rgb(var(--fg-rgb) / 0.02);
+}
+
+.sbot__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0 56px;
+}
+
+.sbot__confirm-text {
+  flex: 1 1 220px;
+  font-size: 12.5px;
+}
+
+/* ============ окно «Добавить бота» ============ */
+
+.modal:has(.addbot) {
+  max-width: 520px;
+}
+
+.addbot {
+  display: flex;
+  flex-direction: column;
+}
+
+.addbot__bot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: calc(16px * var(--rk));
+  border: 1px solid var(--line-2);
+  background: rgb(var(--fg-rgb) / 0.03);
+}
+
+.addbot__who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.addbot__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font: 700 17px/1.2 var(--display);
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.addbot__name .bot-tag {
+  flex: none;
+}
+
+.addbot__login {
+  font: 11.5px var(--mono);
+  color: var(--text-3);
+}
+
+.addbot__owner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.addbot__owner b {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.addbot__private {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: calc(99px * var(--rk));
+  border: 1px solid var(--line-2);
+  font: 10.5px var(--mono);
+}
+
+.addbot__desc {
+  margin: 12px 2px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.addbot__block {
+  margin-top: 20px;
+}
+
+.addbot__block .set-group__title {
+  margin-bottom: 10px;
+}
+
+.addbot__note {
+  margin: -2px 0 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.addbot__note--done {
+  margin: 18px 0 0;
+  padding: 10px 12px;
+  border-radius: calc(12px * var(--rk));
+  border: 1px dashed var(--line-2);
+  color: var(--text-2);
+}
+
+.addbot__guilds {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 212px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.addbot__guild {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 12px 6px 6px;
+  border-radius: calc(12px * var(--rk));
+  border: 1px solid var(--line);
+  color: var(--text-1);
+  text-align: left;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.25s ease;
+}
+
+.addbot__guild:hover {
+  border-color: var(--line-3);
+}
+
+.addbot__guild.is-active {
+  border-color: var(--accent);
+  background: rgb(var(--fg-rgb) / 0.06);
+  box-shadow: 0 0 18px rgb(var(--glow-rgb) / calc(0.1 * var(--glow-k)));
+  color: var(--text);
+}
+
+.addbot__guild.is-done:not(.is-active) {
+  opacity: 0.55;
+}
+
+.addbot__guild-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: calc(10px * var(--rk));
+  background: var(--raise-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.addbot__guild.is-active .addbot__guild-icon {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.addbot__guild > .truncate {
+  flex: 1;
+}
+
+.addbot__guild-note {
+  flex: none;
+  font: 11px var(--mono);
+  color: var(--text-3);
+}
+
+.addbot__guild-check {
+  flex: none;
+}
+
+.addbot__perms {
+  display: flex;
+  flex-direction: column;
+}
+
+.addbot__perms + .addbot__perms {
+  margin-top: 10px;
+}
+
+.addbot__group {
+  margin: 0 0 2px 2px;
+  font: 600 11px var(--mono);
+  color: var(--text-2);
+}
+
+.addbot__block--read {
+  padding: 4px 12px;
+  border-radius: calc(14px * var(--rk));
+  border: 1px solid var(--line-2);
+  background: rgb(var(--fg-rgb) / 0.03);
+}
+
+/* «Добавить» — всегда на виду, даже когда окно выше экрана */
+.addbot__actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin: 18px -30px -30px;
+  padding: 18px 30px 30px;
+  border-radius: 0 0 calc(24px * var(--rk)) calc(24px * var(--rk));
+  background: linear-gradient(transparent, var(--surface) 18px);
+}
+
+/* --- галочка с подписью --- */
+
+.check-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 2px;
+  border-radius: calc(10px * var(--rk));
+  cursor: pointer;
+}
+
+.check-row input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.check-row__box {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: calc(6px * var(--rk));
+  border: 1.5px solid var(--line-3);
+  color: transparent;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.2s ease,
+    color 0.15s ease;
+}
+
+.check-row:hover .check-row__box {
+  border-color: var(--text-2);
+}
+
+.check-row.is-on .check-row__box {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 12px rgb(var(--glow-rgb) / calc(0.35 * var(--glow-k)));
+}
+
+.check-row.is-on .check-row__box svg {
+  animation: pop-in 0.25s var(--ease-spring);
+}
+
+.check-row input:focus-visible + .check-row__box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.check-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.check-row__label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.check-row--strong .check-row__label {
+  font-weight: 600;
+}
+
+.check-row__hint {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+/* ============ роль бота в «Ролях» ============ */
+
+.role-note--bot {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.role-note--bot svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ============ телефон ============ */
+
+@media (max-width: 760px), (pointer: coarse) {
+  .bot-create {
+    flex-direction: column;
+  }
+
+  /* в столбик flex: 1 сплющил бы поле по высоте */
+  .bot-create .input {
+    flex: none;
+    width: 100%;
+  }
+
+  .bot-create .btn {
+    width: 100%;
+  }
+
+  .bot-card__head {
+    gap: 10px;
+    padding: 10px 10px 10px 10px;
+  }
+
+  .bot-card__servers {
+    display: none;
+  }
+
+  .bot-editor {
+    padding: 4px 12px 14px;
+  }
+
+  .bot-editor__grid,
+  .bot-editor__ids {
+    grid-template-columns: 1fr;
+  }
+
+  .bot-danger {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .bot-danger__actions .btn {
+    flex: 1;
+  }
+
+  .token-box {
+    padding: 14px;
+    scroll-margin-top: 76px;
+  }
+
+  .token-box__actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .sbot__role,
+  .sbot__read,
+  .sbot__actions {
+    margin-left: 0;
+  }
+
+  /* «@логин · 5 команд · добавлен …» — на узком экране переносится, а не обрезается */
+  .sbot .bot-card__sub {
+    white-space: normal;
+    line-height: 1.45;
+  }
+
+  .sbot__actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .addbot__bot {
+    padding: 12px;
+  }
+
+  .addbot__guilds {
+    max-height: 30vh;
+  }
+
+  .addbot__actions {
+    margin: 14px -18px calc(-1 * (env(safe-area-inset-bottom) + 18px));
+    padding: 16px 18px calc(env(safe-area-inset-bottom) + 18px);
+    border-radius: 0;
+  }
+
+  .cmd-hint__bot {
+    max-width: 45%;
+  }
+}

@@ -1,8 +1,9 @@
 import { useState, type CSSProperties } from 'react'
-import { Check, MessageCircle, UserMinus, UserPlus, X } from 'lucide-react'
+import { Bot, Check, MessageCircle, UserMinus, UserPlus, X } from 'lucide-react'
 import { acceptFriend, openDmWith, removeFriend, sendFriendRequest } from '../lib/actions'
 import { DAYS, daysSince } from '../lib/badges'
 import { formatSince, plural } from '../lib/format'
+import { useBotInfo } from '../lib/bots'
 import { accentRgb } from '../lib/profileMedia'
 import { STATUS_LABEL } from '../lib/status'
 import { chat, presenceOf, useChat } from '../lib/store'
@@ -25,6 +26,8 @@ export function ProfileView({ userId, inDm }: Props) {
   const meId = useChat((s) => s.me!.id)
   const relation = useChat((s) => s.friends.find((f) => f.userId === userId)?.state)
   const mutual = useChat((s) => s.guilds.filter((g) => g.members.some((m) => m.id === userId)).map((g) => g.name).join(', '))
+  // у бота — описание и автор (чужого непубличного сервер не покажет — тогда без них)
+  const botInfo = useBotInfo(user?.bot ? userId : null)
   if (!user) return null
 
   const isMe = userId === meId
@@ -64,6 +67,23 @@ export function ProfileView({ userId, inDm }: Props) {
               <dd className="profile__bio">{user.bio}</dd>
             </div>
           )}
+          {botInfo?.bot.description && (
+            <div>
+              <dt>О боте</dt>
+              <dd className="profile__bio">{botInfo.bot.description}</dd>
+            </div>
+          )}
+          {botInfo?.owner && (
+            <div>
+              <dt>Автор</dt>
+              <dd>
+                <button className="link" onClick={(e) => ui.showProfile(botInfo.owner!.id, e.currentTarget)}>
+                  {botInfo.owner.displayName}
+                </button>{' '}
+                <span className="profile__days">@{botInfo.owner.username}</span>
+              </dd>
+            </div>
+          )}
           <div>
             <dt>В Nuntius с</dt>
             <dd>
@@ -78,7 +98,12 @@ export function ProfileView({ userId, inDm }: Props) {
           )}
         </dl>
 
-        {isMe ? (
+        {user.bot ? (
+          // боту нельзя написать в личку и нельзя добавить его в друзья — зовут его командами на сервере
+          <div className="profile__note profile__note--bot">
+            <Bot size={15} /> Это бот. Ему не пишут в личку и не зовут в друзья — набери «/» в канале, где он есть, и увидишь его команды.
+          </div>
+        ) : isMe ? (
           <div className="profile__note">
             Это ты ✦ Статус — по клику на своё имя внизу слева,{' '}
             <button className="link" onClick={() => ui.openSettings('profile')}>

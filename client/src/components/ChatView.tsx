@@ -2,12 +2,13 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { useShallow } from 'zustand/react/shallow'
 import { ArrowLeft, ArrowUp, LoaderCircle, Lock, PanelRight, Phone, UserPlus, Users, Video } from 'lucide-react'
 import { api, SYSTEM_AUTHOR, type Message, type User, type VoiceMember } from '../lib/api'
+import { botCommandsOf, commandUsage, isEphemeral, parseCommand, useBots, type BotCommandRef, type EphemeralMessage } from '../lib/bots'
 import { nameColor } from '../lib/color'
 import { findEgg, introClick, isAprilFools } from '../lib/eggs'
 import { formatDay, formatStamp, MEMBERS, plural, sameDay } from '../lib/format'
 import { messageRights, msgUi, useMsgUi } from '../lib/msgActions'
-import { can, roleColor } from '../lib/perms'
-import { sendMessage, sendTyping } from '../lib/realtime'
+import { can, guildOfChannel, roleColor } from '../lib/perms'
+import { runBotCommand, sendMessage, sendTyping } from '../lib/realtime'
 import { STATUS_LABEL } from '../lib/status'
 import { activeChannelId, chat, dmTitle, presenceOf, useChat } from '../lib/store'
 import { ui, useUi } from '../lib/ui'
@@ -15,9 +16,9 @@ import { joinVoice, toggleCamera, useVoice } from '../lib/voice'
 import { isMobile, useIsMobile } from '../lib/mobile'
 import { useSettings } from '../lib/settings'
 import { Avatar } from './Avatar'
-import { UserTags } from './UserTags'
+import { BotTag, UserTags } from './UserTags'
 import { GroupAvatar } from './groups/GroupAvatar'
-import { MessageItem, SystemItem } from './chat/MessageItem'
+import { EphemeralItem, MessageItem, SystemItem } from './chat/MessageItem'
 import { ReplyBar } from './chat/ReplyQuote'
 import { MentionHints } from './chat/MentionHints'
 import { SlowWarning, useSlowLeft } from './chat/SlowWarning'
@@ -49,6 +50,24 @@ const COMMANDS: Command[] = [
   { name: 'unflip', hint: 'Поставить стол на место ┬─┬ ノ( ゜-゜ノ)' },
   { name: 'lenny', hint: 'Загадочное лицо ( ͡° ͜ʖ ͡°)' },
 ]
+
+/** Пункт подсказки «/»: встроенная команда или команда бота */
+type Hint = { kind: 'builtin'; name: string; cmd: Command } | { kind: 'bot'; name: string; ref: BotCommandRef }
+
+const hintKey = (h: Hint) => (h.kind === 'bot' ? `${h.ref.botId}:${h.name}` : h.name)
+
+/** Скрытые ответы ботов — в ленту по времени, среди настоящих сообщений */
+function withEphemeral(messages: Message[] | undefined, extra: EphemeralMessage[] | undefined): Message[] | undefined {
+  if (!messages || !extra?.length) return messages
+  const out: Message[] = []
+  let j = 0
+  for (const m of messages) {
+    while (j < extra.length && extra[j].createdAt < m.createdAt) out.push(extra[j++])
+    out.push(m)
+  }
+  while (j < extra.length) out.push(extra[j++])
+  return out
+}
 
 /** Позвонить в личку/группу (или зайти в уже идущий звонок), по желанию — сразу с камерой */
 async function startCall(roomId: string, video: boolean) {
@@ -83,7 +102,12 @@ export function ChatView() {
   const groupTitle = useChat((s) => (group ? dmTitle(s, group) : ''))
   const callMembers = useVoice((s) => (dm ? (s.rooms[dm.id] ?? NO_MEMBERS) : NO_MEMBERS))
   const inCall = useVoice((s) => Boolean(dm) && s.roomId === dm?.id)
-  const messages = useChat((s) => (channelId ? s.messages[channelId] : undefined))
+  const history = useChat((s) => (channelId ? s.messages[channelId] : undefined))
+  const ephemeral = useBots((s) => (channelId ? s.ephemeral[channelId] : undefined))
+  // лента: история + скрытые ответы ботов мне (их нет на сервере)
+  const messages = useMemo(() => withEphemeral(history, ephemeral), [history, ephemeral])
+  // какие боты «думают» над моей командой в этом канале
+  const thinking = useBots(useShallow((s) => (channelId ? (s.thinking[channelId] ?? []).map((t) => t.botId) : [])))
   const users = useChat((s) => s.users)
   const meId = useChat((s) => s.me!.id)
   const typingIds = useChat(useShallow((s) => (channelId ? Object.keys(s.typing[channelId] ?? {}) : [])))
@@ -162,7 +186,8 @@ export function ChatView() {
     const last = messages[messages.length - 1]
     const appended = last?.id !== lastId.current
     lastId.current = last?.id
-    if (!stickToBottom.current && !(appended && last?.authorId === meId)) return
+    // своё новое сообщение и скрытый ответ бота мне — показываем, даже если читали выше
+    if (!stickToBottom.current && !(appended && last && (last.authorId === meId || isEphemeral(last)))) return
     if (useMsgUi.getState().menu) {
       pendingScroll.current = true
       return
@@ -384,9 +409,13 @@ export function ChatView() {
                       <time>{formatStamp(g.messages[0].createdAt)}</time>
                     </div>
                   )}
-                  {g.messages.map((m) => (
-                    <MessageItem key={m.id} message={m} fresh={Boolean(known && !known.has(m.id))} name={author.displayName} color={color} />
-                  ))}
+                  {g.messages.map((m) =>
+                    isEphemeral(m) ? (
+                      <EphemeralItem key={m.id} message={m} fresh={Boolean(known && !known.has(m.id))} />
+                    ) : (
+                      <MessageItem key={m.id} message={m} fresh={Boolean(known && !known.has(m.id))} name={author.displayName} color={color} />
+                    ),
+                  )}
                 </div>
               </div>
             </Fragment>
@@ -407,7 +436,7 @@ export function ChatView() {
         </div>
       )}
 
-      <TypingBar key={`typing:${channelId}`} ids={typers} />
+      <TypingBar key={`typing:${channelId}`} ids={typers} thinking={thinking} />
     </section>
   )
 }
@@ -470,8 +499,8 @@ function Welcome({ channelId, visual, title, tag, text }: { channelId: string; v
   )
 }
 
-/** «печатает…»; кто печатает без перерыва 40 секунд — «пишет поэму…» */
-function TypingBar({ ids }: { ids: string[] }) {
+/** «печатает…»; кто печатает без перерыва 40 секунд — «пишет поэму…»; после моей команды — «бот думает…» */
+function TypingBar({ ids, thinking }: { ids: string[]; thinking: string[] }) {
   const users = useChat((s) => s.users)
   const since = useRef(new Map<string, number>())
   const [, tick] = useState(0)
@@ -500,10 +529,12 @@ function TypingBar({ ids }: { ids: string[] }) {
   const names = ids.map((id) => users[id]?.displayName ?? '…')
   const verb =
     ids.length === 1 ? (hasPoet ? 'пишет поэму…' : 'печатает…') : poets.length === ids.length ? 'пишут поэму…' : 'печатают…'
+  const botNames = thinking.map((id) => users[id]?.displayName ?? 'Бот')
+  const shown = ids.length > 0 || thinking.length > 0
 
   return (
-    <div className={`typing${ids.length ? ' is-visible' : ''}${hasPoet ? ' is-poem' : ''}`}>
-      {ids.length > 0 && (
+    <div className={`typing${shown ? ' is-visible' : ''}${hasPoet ? ' is-poem' : ''}`}>
+      {shown && (
         <>
           <span className="typing__dots">
             <i />
@@ -511,7 +542,17 @@ function TypingBar({ ids }: { ids: string[] }) {
             <i />
           </span>
           <span className="truncate">
-            <b>{names.slice(0, 3).join(', ')}</b> {verb}
+            {ids.length > 0 && (
+              <>
+                <b>{names.slice(0, 3).join(', ')}</b> {verb}
+              </>
+            )}
+            {ids.length > 0 && thinking.length > 0 && ' · '}
+            {thinking.length > 0 && (
+              <span className="typing__bot">
+                <b>{botNames.slice(0, 3).join(', ')}</b> {thinking.length === 1 ? 'думает…' : 'думают…'}
+              </span>
+            )}
           </span>
         </>
       )}
@@ -554,17 +595,28 @@ function Composer({ channelId, placeholder, canAttach }: { channelId: string; pl
     }
   }, [value])
 
-  // Пока набирают первое слово после «/», подсказываем команды
-  const query = /^\/(\S*)$/.exec(value)?.[1]?.toLowerCase()
-  const matches = query === undefined || hintsClosed ? [] : COMMANDS.filter((c) => c.name.startsWith(query))
-  const active = Math.min(sel, Math.max(0, matches.length - 1))
+  // команды ботов этого сервера (в личках ботов нет)
+  const guild = useChat((s) => guildOfChannel(s.guilds, channelId))
+  const people = useChat((s) => s.users)
+  const botCommands = useMemo(() => botCommandsOf(guild, people), [guild, people])
+  // выбрали команду бота в подсказке — запоминаем, какого именно (у двух ботов может быть одна и та же /команда)
+  const [picked, setPicked] = useState<{ name: string; botId: string } | null>(null)
 
+  // Пока набирают первое слово после «/», подсказываем команды: сначала встроенные, потом команды ботов
+  const query = /^\/(\S*)$/.exec(value)?.[1]?.toLowerCase()
+  const matches = useMemo<Hint[]>(() => {
+    if (query === undefined || hintsClosed) return []
+    return [
+      ...COMMANDS.filter((c) => c.name.startsWith(query)).map((cmd): Hint => ({ kind: 'builtin', name: cmd.name, cmd })),
+      ...botCommands.filter((r) => r.command.name.startsWith(query)).map((ref): Hint => ({ kind: 'bot', name: ref.command.name, ref })),
+    ]
+  }, [query, hintsClosed, botCommands])
+  const active = Math.min(sel, Math.max(0, matches.length - 1))
   // «@» в начале слова перед курсором — подсказываем, кого упомянуть
   const mentionAt = /(^|[\s([{«"'„“])@([^\s@]{0,32})$/.exec(value.slice(0, caret))
   const mentionStart = mentionAt ? caret - mentionAt[2].length - 1 : -1
   // список зависит от участников, ролей и того, кто в сети — на них и подписываемся
   const guilds = useChat((s) => s.guilds)
-  const people = useChat((s) => s.users)
   const presence = useChat((s) => s.presence)
   const mentionList = useMemo(
     () => (mentionAt && mentionStart !== mentionClosedAt && !matches.length ? suggest(useChat.getState(), channelId, mentionAt[2]) : []),
@@ -594,19 +646,60 @@ function Composer({ channelId, placeholder, canAttach }: { channelId: string; pl
     return () => window.clearTimeout(timer)
   }, [nudge])
 
-  const complete = (c: Command) => {
-    setValue(`/${c.name} `)
+  const complete = (h: Hint) => {
+    setValue(`/${h.name} `)
+    setPicked(h.kind === 'bot' ? { name: h.name, botId: h.ref.botId } : null)
     setSel(0)
     ref.current?.focus()
   }
 
+  /**
+   * Это команда бота? Выбранная в подсказке — того самого бота; набранная руками — единственного бота с такой командой
+   * (встроенная /roll сильнее бота, если бота не выбрали явно). 'ambiguous' — у нескольких ботов, а какого — не выбрали
+   */
+  const botTarget = (typed: string, explicit?: { name: string; botId: string } | null): { ref: BotCommandRef; text: string } | 'ambiguous' | null => {
+    const parsed = parseCommand(typed)
+    if (!parsed || !botCommands.length) return null
+    const candidates = botCommands.filter((r) => r.command.name === parsed.name)
+    if (!candidates.length) return null
+    const choice = explicit ?? picked
+    const chosen = choice && choice.name === parsed.name ? candidates.find((r) => r.botId === choice.botId) : undefined
+    if (chosen) return { ref: chosen, text: parsed.text }
+    if (COMMANDS.some((c) => c.name === parsed.name)) return null
+    if (candidates.length > 1) return 'ambiguous'
+    return { ref: candidates[0], text: parsed.text }
+  }
+
   const replyId = useMsgUi((s) => s.replies[channelId])
 
-  const send = async () => {
+  const send = async (explicit?: { name: string; botId: string } | null) => {
     const typed = value.trim()
     if ((!typed && !files.sendable) || sending) return
     if (slowLeft > 0) {
       nudgeSlow()
+      return
+    }
+    // «/команда текст» для бота — не сообщение, а вызов команды (ответит сам бот)
+    const target = botTarget(typed, explicit)
+    if (target === 'ambiguous') {
+      chat.toast({ title: 'Какой бот?', text: `${typed.split(/\s/)[0]} есть у нескольких ботов — выбери нужного в подсказке`, error: true })
+      return
+    }
+    if (target) {
+      if (files.items.length) {
+        chat.toast({ title: 'Команда без файлов', text: 'Боту нельзя отправить файлы командой — убери вложения', error: true })
+        return
+      }
+      setSending(true)
+      const text = target.text ? toTokens(target.text, mentionables(useChat.getState(), channelId)) : ''
+      const ok = await runBotCommand(channelId, target.ref.botId, target.ref.command.name, text)
+      setSending(false)
+      if (ok) {
+        setValue((v) => (v.trim() === typed ? '' : v))
+        setPicked(null)
+        setBurst((n) => n + 1)
+      }
+      ref.current?.focus()
       return
     }
     // «@логин» и «@Роль» → метки упоминаний (их проверит сервер)
@@ -676,6 +769,13 @@ function Composer({ channelId, placeholder, canAttach }: { channelId: string; pl
         complete(matches[active])
         return
       }
+      // Enter на полной команде бота из подсказки — сразу вызвать именно этого бота
+      const hint = matches[active]
+      if (e.key === 'Enter' && !e.shiftKey && hint.kind === 'bot' && hint.name === query) {
+        e.preventDefault()
+        void send({ name: hint.name, botId: hint.ref.botId })
+        return
+      }
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
@@ -712,33 +812,7 @@ function Composer({ channelId, placeholder, canAttach }: { channelId: string; pl
   return (
     <div className="composer">
       {mentionList.length > 0 && <MentionHints items={mentionList} active={mentionActive} onHover={setSel} onPick={pickMention} />}
-      {matches.length > 0 && (
-        <div className="cmd-hints" role="listbox" aria-label="Команды">
-          <div className="cmd-hints__head">Команды</div>
-          {matches.map((c, i) => (
-            <button
-              key={c.name}
-              type="button"
-              role="option"
-              aria-selected={i === active}
-              className={`cmd-hint${i === active ? ' is-active' : ''}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setSel(i)}
-              onClick={() => complete(c)}
-            >
-              <span className="cmd-hint__name">
-                /{c.name}
-                {c.args && <span className="cmd-hint__args"> {c.args}</span>}
-              </span>
-              <span className="cmd-hint__desc truncate">{c.hint}</span>
-            </button>
-          ))}
-          <div className="cmd-hints__keys">
-            <kbd>↑</kbd>
-            <kbd>↓</kbd> выбрать · <kbd>Tab</kbd> дописать · <kbd>Esc</kbd> закрыть
-          </div>
-        </div>
-      )}
+      {matches.length > 0 && <CommandHints items={matches} active={active} builtinTitle={botCommands.length ? 'Встроенные' : 'Команды'} onHover={setSel} onPick={complete} />}
       <SlowWarning left={slowLeft} />
       <ReplyBar channelId={channelId} />
       <AttachmentStrip files={files} />
@@ -760,6 +834,8 @@ function Composer({ channelId, placeholder, canAttach }: { channelId: string; pl
             setCaret(e.target.selectionStart ?? v.length)
             setSel(0)
             if (!v.startsWith('/')) setHintsClosed(false)
+            // стёрли выбранную команду бота — выбор больше не действует
+            if (picked && !new RegExp(`^/${picked.name}(\\s|$)`).test(v)) setPicked(null)
             if (v) sendTyping(channelId)
           }}
           onKeyDown={onKeyDown}
@@ -769,6 +845,70 @@ function Composer({ channelId, placeholder, canAttach }: { channelId: string; pl
           {sending && (files.busy || slowSend) ? <LoaderCircle size={19} className="spin" /> : <ArrowUp size={19} strokeWidth={2.5} />}
           {burst > 0 && <span key={burst} className="composer__ring" />}
         </button>
+      </div>
+    </div>
+  )
+}
+
+/** Подсказка над полем ввода после «/»: встроенные команды, потом команды ботов — каждого бота своей группой */
+function CommandHints({ items, active, builtinTitle, onHover, onPick }: { items: Hint[]; active: number; builtinTitle: string; onHover: (i: number) => void; onPick: (h: Hint) => void }) {
+  const users = useChat((s) => s.users)
+  const presence = useChat((s) => s.presence)
+  const listRef = useRef<HTMLDivElement>(null)
+  // выбранная стрелками команда всегда на виду (с командами ботов список бывает длинным)
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>('.cmd-hint.is-active')?.scrollIntoView({ block: 'nearest' })
+  }, [active, items.length])
+
+  return (
+    <div className="cmd-hints" role="listbox" aria-label="Команды" ref={listRef}>
+      {items[0]?.kind === 'builtin' && <div className="cmd-hints__head">{builtinTitle}</div>}
+      {items.map((h, i) => {
+        const prev = items[i - 1]
+        const botHead = h.kind === 'bot' && (prev?.kind !== 'bot' || prev.ref.botId !== h.ref.botId)
+        const bot = h.kind === 'bot' ? users[h.ref.botId] : undefined
+        const args = h.kind === 'bot' ? commandUsage(h.ref.command) : h.cmd.args
+        return (
+          <Fragment key={hintKey(h)}>
+            {h.kind === 'bot' && botHead && (
+              <div className="cmd-hints__head cmd-hints__head--bot">
+                {bot && <Avatar user={bot} size={16} />}
+                <span className="truncate">{h.ref.botName}</span>
+                <BotTag size={11} />
+              </div>
+            )}
+            <button
+              type="button"
+              role="option"
+              aria-selected={i === active}
+              className={`cmd-hint${h.kind === 'bot' ? ' cmd-hint--bot' : ''}${i === active ? ' is-active' : ''}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => onHover(i)}
+              onClick={() => onPick(h)}
+            >
+              <span className="cmd-hint__name">
+                /{h.name}
+                {args && <span className="cmd-hint__args"> {args}</span>}
+              </span>
+              {h.kind === 'bot' ? (
+                <>
+                  <span className="cmd-hint__desc truncate">{h.ref.command.description}</span>
+                  <span className="cmd-hint__bot truncate">
+                    {h.ref.command.description && <span aria-hidden="true">· </span>}
+                    {h.ref.botName}
+                    {(presence[h.ref.botId] ?? 'offline') === 'offline' && <span className="cmd-hint__off"> · не в сети</span>}
+                  </span>
+                </>
+              ) : (
+                <span className="cmd-hint__desc truncate">{h.cmd.hint}</span>
+              )}
+            </button>
+          </Fragment>
+        )
+      })}
+      <div className="cmd-hints__keys">
+        <kbd>↑</kbd>
+        <kbd>↓</kbd> выбрать · <kbd>Tab</kbd> дописать · <kbd>Esc</kbd> закрыть
       </div>
     </div>
   )

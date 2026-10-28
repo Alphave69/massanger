@@ -124,8 +124,17 @@ export function ProfileImageField({ slot }: { slot: ProfileSlot }) {
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max))
 const MAX_ZOOM = 4
 
+interface CropperProps {
+  slot: ProfileSlot
+  file: File
+  onCancel: () => void
+  onSaved: () => void
+  /** Куда сохранить (по умолчанию — в свой профиль); например, аватарка бота */
+  onSave?: (file: File, img: HTMLImageElement | null, crop: Crop) => Promise<unknown>
+}
+
 /** Рамка обрезки: тащить — двигать, колесо или ползунок — приблизить. Что видно в рамке — то и сохранится */
-function ImageCropper({ slot, file, onCancel, onSaved }: { slot: ProfileSlot; file: File; onCancel: () => void; onSaved: () => void }) {
+export function ImageCropper({ slot, file, onCancel, onSaved, onSave }: CropperProps) {
   const [url] = useState(() => URL.createObjectURL(file))
   const [img, setImg] = useState<HTMLImageElement | null>(null)
   const [failed, setFailed] = useState(false)
@@ -221,7 +230,7 @@ function ImageCropper({ slot, file, onCancel, onSaved }: { slot: ProfileSlot; fi
     setBusy(true)
     setError(null)
     try {
-      await setProfileImage(slot, file, img, crop)
+      await (onSave ? onSave(file, img, crop) : setProfileImage(slot, file, img, crop))
       onSaved()
     } catch (err) {
       setError(errorText(err))

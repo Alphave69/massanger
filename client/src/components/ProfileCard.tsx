@@ -38,17 +38,26 @@ export function ProfileCard() {
   }, [profile])
 
   useLayoutEffect(() => {
-    if (!profile || !ref.current) return setPos(null)
-    // Карточка живёт внутри масштабированного интерфейса: экранные координаты делим на масштаб
-    const k = uiZoom()
-    const vw = window.innerWidth / k
-    const vh = window.innerHeight / k
-    const anchor = { left: profile.left / k, right: profile.right / k, top: profile.top / k }
-    const h = ref.current.offsetHeight
-    const fitsRight = anchor.right + GAP + WIDTH < vw - GAP
-    const left = fitsRight ? anchor.right + GAP : Math.max(GAP, anchor.left - GAP - WIDTH)
-    const top = Math.min(Math.max(GAP, anchor.top - 40), vh - h - GAP)
-    setPos({ left, top })
+    const el = ref.current
+    if (!profile || !el) return setPos(null)
+    const place = () => {
+      // Карточка живёт внутри масштабированного интерфейса: экранные координаты делим на масштаб
+      const k = uiZoom()
+      const vw = window.innerWidth / k
+      const vh = window.innerHeight / k
+      const anchor = { left: profile.left / k, right: profile.right / k, top: profile.top / k }
+      const h = el.offsetHeight
+      const fitsRight = anchor.right + GAP + WIDTH < vw - GAP
+      const left = fitsRight ? anchor.right + GAP : Math.max(GAP, anchor.left - GAP - WIDTH)
+      const top = Math.max(GAP, Math.min(anchor.top - 40, vh - h - GAP))
+      setPos((p) => (p && p.left === left && p.top === top ? p : { left, top }))
+    }
+    place()
+    // карточка может подрасти уже после показа (у бота описание и автор приходят с сервера) — тогда двигаем, чтобы влезла
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(place)
+    ro.observe(el)
+    return () => ro.disconnect()
   }, [profile])
 
   if (!profile) return null

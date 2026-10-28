@@ -25,7 +25,13 @@ export function MembersSection({ guild }: { guild: Guild }) {
   const kick = async (userId: string) => {
     if (confirm !== userId) return setConfirm(userId)
     try {
-      chat.upsertGuild((await api.kickMember(guild.id, userId)).guild)
+      // бота убирают с сервера вместе с его ролью — своим запросом
+      if (guild.members.find((m) => m.id === userId)?.bot) {
+        const res = await api.removeGuildBot(guild.id, userId)
+        if (res.guild) chat.upsertGuild(res.guild)
+      } else {
+        chat.upsertGuild((await api.kickMember(guild.id, userId)).guild)
+      }
       setConfirm(null)
     } catch (err) {
       chat.toast({ title: 'Не получилось', text: errorText(err) })
@@ -42,6 +48,8 @@ export function MembersSection({ guild }: { guild: Guild }) {
       return pa !== pb ? pb - pa : a.displayName.localeCompare(b.displayName, 'ru')
     })
   const canKick = can(guild, 'KICK_MEMBERS')
+  // бота убирает «Управлять сервером» — или «Выгонять», если бот ниже (так же решает сервер)
+  const canManageServer = can(guild, 'MANAGE_SERVER')
   const canRoles = can(guild, 'MANAGE_ROLES')
 
   return (
@@ -73,7 +81,7 @@ export function MembersSection({ guild }: { guild: Guild }) {
             user={m}
             index={i}
             isMe={m.id === meId}
-            canKick={canKick && outranks(guild, m.id)}
+            canKick={m.bot ? canManageServer || (canKick && outranks(guild, m.id)) : canKick && outranks(guild, m.id)}
             confirming={confirm === m.id}
             onKick={() => void kick(m.id)}
             onBlurKick={() => setConfirm(null)}
@@ -104,7 +112,8 @@ function MemberRow({ guild, user, index, isMe, canKick, confirming, onKick, onBl
   const [busy, setBusy] = useState(false)
   const roles = rolesOf(guild, user.id)
   const color = roleColor(guild, user.id)
-  const assignable = (guild.roles ?? []).filter((r) => !isEveryone(guild, r) && canManageRole(guild, r) && !roles.some((x) => x.id === r.id))
+  // роль бота выдаётся только ему самому
+  const assignable = (guild.roles ?? []).filter((r) => !isEveryone(guild, r) && !r.managed && canManageRole(guild, r) && !roles.some((x) => x.id === r.id))
 
   const setRoles = async (ids: string[]) => {
     setBusy(true)
@@ -135,7 +144,7 @@ function MemberRow({ guild, user, index, isMe, canKick, confirming, onKick, onBl
         {(roles.length > 0 || assignable.length > 0) && (
           <div className="mrow__roles">
             {roles.map((r) => (
-              <RoleChip key={r.id} role={r} busy={busy} onRemove={canManageRole(guild, r) ? () => void setRoles(current.filter((id) => id !== r.id)) : undefined} />
+              <RoleChip key={r.id} role={r} busy={busy} onRemove={canManageRole(guild, r) && !r.managed ? () => void setRoles(current.filter((id) => id !== r.id)) : undefined} />
             ))}
             {assignable.length > 0 && <AddRole name={user.displayName} roles={assignable} busy={busy} onPick={(id) => void setRoles([...current, id])} />}
           </div>
@@ -143,7 +152,7 @@ function MemberRow({ guild, user, index, isMe, canKick, confirming, onKick, onBl
       </div>
       {canKick && (
         <button className={`btn btn--sm ${confirming ? 'btn--primary' : 'btn--ghost'}`} onClick={onKick} onBlur={onBlurKick}>
-          <UserMinus size={15} /> {confirming ? 'Точно?' : 'Выгнать'}
+          <UserMinus size={15} /> {confirming ? 'Точно?' : user.bot ? 'Убрать' : 'Выгнать'}
         </button>
       )}
     </div>

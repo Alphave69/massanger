@@ -3,6 +3,7 @@ import { AtSign, Users } from 'lucide-react'
 import { nameColor } from '../../lib/color'
 import type { Suggestion } from '../../lib/mentions'
 import { Avatar } from '../Avatar'
+import { UserTags } from '../UserTags'
 
 /** Где мышь была в последний раз — чтобы отличить настоящее движение от «подсказка выскочила под курсором» */
 let mouse = { x: -1, y: -1 }
@@ -43,6 +44,7 @@ export function MentionHints({ items, active, onHover, onPick }: { items: Sugges
             <>
               <Avatar user={s.user} size={24} />
               <span className="mention-hint__name truncate">{s.user.displayName}</span>
+              <UserTags user={s.user} size={12} />
               <span className="mention-hint__sub truncate">@{s.user.username}</span>
             </>
           ) : s.kind === 'role' ? (

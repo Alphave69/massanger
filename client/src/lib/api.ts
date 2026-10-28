@@ -25,6 +25,8 @@ export interface User {
   banner?: string | null
   /** Цвет профиля '#rrggbb' — лёгкий оттенок карточки */
   accent?: string | null
+  /** Это бот (значок «БОТ» у имени; в личку и в друзья — нельзя) */
+  bot?: boolean
 }
 
 /** Счётчики для значков (видны только себе и админу) */
@@ -138,6 +140,8 @@ export interface Role {
   permissions: Permission[]
   /** Чем больше, тем выше; у @everyone (id = id сервера) — 0 */
   position: number
+  /** Роль бота: id бота. Создаётся вместе с ботом, удалить или выдать другим её нельзя */
+  managed?: string | null
 }
 
 export interface Override {
@@ -185,6 +189,62 @@ export interface Guild {
   memberRoles: Record<string, string[]>
   /** Мои права на сервере */
   perms: Permission[]
+  /** Боты на сервере и их слэш-команды (для подсказок «/») */
+  bots?: GuildBot[]
+}
+
+// ============ боты ============
+
+export type BotOptionType = 'string' | 'integer' | 'number' | 'boolean' | 'user' | 'channel' | 'role'
+
+export interface BotCommandOption {
+  name: string
+  description: string
+  type: BotOptionType
+  required?: boolean
+}
+
+/** Слэш-команда, которую бот зарегистрировал сам (PUT /commands) */
+export interface BotCommand {
+  name: string
+  description: string
+  options?: BotCommandOption[]
+}
+
+/** Бот в данных сервера */
+export interface GuildBot {
+  id: string
+  commands: BotCommand[]
+  readMessages: boolean
+}
+
+/** Мой бот (Настройки → Боты) */
+export interface MyBot extends User {
+  bot: true
+  description: string
+  /** Другие могут добавлять бота на свои серверы */
+  public: boolean
+  commands: BotCommand[]
+  /** На скольких серверах бот */
+  guilds: number
+  /** Подключён ли сейчас программа бота */
+  online?: boolean
+}
+
+/** Что показать в окне «Добавить бота» */
+export interface BotLookup {
+  bot: User & { description?: string; public?: boolean; commands?: BotCommand[] }
+  owner: User | null
+}
+
+/** Бот на сервере (настройки сервера → Боты) */
+export interface GuildBotEntry {
+  bot: User & { description?: string }
+  roleId: string
+  readMessages: boolean
+  addedBy?: string | null
+  addedAt?: number
+  online?: boolean
 }
 
 export type FriendState = 'friends' | 'incoming' | 'outgoing'
@@ -244,6 +304,8 @@ export interface Message {
   mentions?: Mentions
   /** Прикреплённые файлы: фото, видео, аудио, документы */
   attachments?: Attachment[]
+  /** Ответ бота на слэш-команду: кто и какую команду вызвал */
+  interaction?: { userId: string; command: string }
 }
 
 /** Упоминания в сообщении. here — кто был в сети, когда написали @here */
@@ -469,4 +531,23 @@ export const api = {
   adminRevokeBadge: (userId: string, badgeId: string) => request<{ user: AdminUser }>(`/admin/users/${userId}/badges/${badgeId}`, { method: 'DELETE' }),
   adminAnnounce: (text: string) => request<{ ok: true }>('/admin/announce', { method: 'POST', body: { text } }),
   adminDeleteGuild: (guildId: string) => request<{ ok: true }>(`/admin/guilds/${guildId}`, { method: 'DELETE' }),
+
+  // --- мои боты ---
+  myBots: () => request<{ bots: MyBot[] }>('/bots'),
+  createBot: (name: string) => request<{ bot: MyBot; token: string }>('/bots', { method: 'POST', body: { name } }),
+  updateBot: (id: string, patch: Partial<{ displayName: string; description: string; public: boolean }>) =>
+    request<{ bot: MyBot }>(`/bots/${id}`, { method: 'PATCH', body: patch }),
+  resetBotToken: (id: string) => request<{ token: string }>(`/bots/${id}/token`, { method: 'POST' }),
+  setBotAvatar: (id: string, uploadId: string) => request<{ bot: MyBot }>(`/bots/${id}/avatar`, { method: 'POST', body: { uploadId } }),
+  removeBotAvatar: (id: string) => request<{ bot: MyBot }>(`/bots/${id}/avatar`, { method: 'DELETE' }),
+  deleteBot: (id: string) => request<{ ok: true }>(`/bots/${id}`, { method: 'DELETE' }),
+  lookupBot: (id: string) => request<BotLookup>(`/bots/lookup/${encodeURIComponent(id)}`),
+
+  // --- боты на сервере ---
+  guildBots: (guildId: string) => request<{ bots: GuildBotEntry[] }>(`/guilds/${guildId}/bots`),
+  addGuildBot: (guildId: string, botId: string, permissions: Permission[], readMessages: boolean) =>
+    request<{ guild?: Guild }>(`/guilds/${guildId}/bots`, { method: 'POST', body: { botId, permissions, readMessages } }),
+  updateGuildBot: (guildId: string, botId: string, patch: { readMessages: boolean }) =>
+    request<{ guild?: Guild }>(`/guilds/${guildId}/bots/${botId}`, { method: 'PATCH', body: patch }),
+  removeGuildBot: (guildId: string, botId: string) => request<{ guild?: Guild }>(`/guilds/${guildId}/bots/${botId}`, { method: 'DELETE' }),
 }

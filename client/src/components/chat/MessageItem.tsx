@@ -1,6 +1,6 @@
 import { memo, type MouseEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { CornerUpRight } from 'lucide-react'
+import { CornerDownRight, CornerUpRight, EyeOff } from 'lucide-react'
 import type { Message, MessageFlavor } from '../../lib/api'
 import { nameColor } from '../../lib/color'
 import { isWishTime } from '../../lib/eggs'
@@ -10,6 +10,8 @@ import { messageRights, msgUi, useMsgUi } from '../../lib/msgActions'
 import { useChat } from '../../lib/store'
 import { useSettings } from '../../lib/settings'
 import { mentionsMe } from '../../lib/mentions'
+import { bots, type EphemeralMessage } from '../../lib/bots'
+import { ui } from '../../lib/ui'
 import { MessageActions } from '../guild/MessageActions'
 import { MentionText } from './MentionText'
 import { MessageEditor } from './MessageEditor'
@@ -95,6 +97,7 @@ export const MessageItem = memo(function MessageItem({ message: m, fresh, name, 
       {...touch}
     >
       {m.replyTo && <ReplyQuote reply={m.replyTo} channelId={m.channelId} />}
+      {m.interaction && <InteractionHead interaction={m.interaction} />}
       {editing ? (
         <div className="bubble bubble--editing">
           {/* правится только подпись — файлы остаются как были */}
@@ -109,6 +112,47 @@ export const MessageItem = memo(function MessageItem({ message: m, fresh, name, 
         <Bubble message={m} fresh={fresh} name={name} color={color} />
       )}
       <Reactions message={m} canReact={canReact} />
+    </div>
+  )
+})
+
+/** Над ответом бота на команду: «↳ Алиса использовал /roll» */
+function InteractionHead({ interaction }: { interaction: NonNullable<Message['interaction']> }) {
+  const name = useChat((s) => s.users[interaction.userId]?.displayName ?? 'Кто-то')
+  return (
+    <div className="ia-head">
+      <CornerDownRight size={13} strokeWidth={2.4} className="ia-head__arrow" />
+      <button type="button" className="ia-head__who truncate" onClick={(e) => ui.showProfile(interaction.userId, e.currentTarget)}>
+        {name}
+      </button>
+      <span className="ia-head__verb">использовал</span>
+      <span className="ia-head__cmd">/{interaction.command}</span>
+    </div>
+  )
+}
+
+/** Скрытый ответ бота: видно только мне, в истории его нет — после перезагрузки пропадёт */
+export const EphemeralItem = memo(function EphemeralItem({ message: m, fresh }: { message: EphemeralMessage; fresh: boolean }) {
+  useClockFormat()
+  return (
+    <div className="msg msg--ephemeral" data-mid={m.id}>
+      {m.interaction && <InteractionHead interaction={m.interaction} />}
+      <div className={`bubble bubble--ephemeral${fresh ? ' bubble--fresh' : ''}`}>
+        <span className="bubble__text">
+          <MentionText message={m} />
+        </span>
+        <time className="bubble__time" title={formatStamp(m.createdAt)}>
+          {formatTime(m.createdAt)}
+        </time>
+      </div>
+      <div className="ephemeral-note">
+        <EyeOff size={12} />
+        <span>Видно только тебе</span>
+        <span className="ephemeral-note__dot">·</span>
+        <button type="button" className="ephemeral-note__hide" onClick={() => bots.dismissEphemeral(m.channelId, m.id)}>
+          Скрыть
+        </button>
+      </div>
     </div>
   )
 })

@@ -37,6 +37,8 @@ import { closeMediaHelp, useMediaHelp } from '../lib/mediaHelp'
 import { lightbox, useLightbox } from '../lib/lightbox'
 import { setUploadLimits } from '../lib/uploads'
 import { Lightbox } from './chat/Lightbox'
+import { AddBotModal } from './bots/AddBotModal'
+import { bots, takeAddBotLink } from '../lib/bots'
 
 interface Props {
   onLogout: () => void
@@ -62,7 +64,7 @@ function hasOpenLayer() {
   const m = useMsgUi.getState()
   if (useLightbox.getState().open || useVoiceMenu.getState().menu || useMediaHelp.getState().denied) return true
   return Boolean(
-    m.menu || m.forward || u.channelModal || u.groupModal || u.modal || u.profile || u.settings || u.serverSettings || u.asideOpen || u.mobileMain,
+    m.menu || m.forward || u.channelModal || u.botModal || u.groupModal || u.modal || u.profile || u.settings || u.serverSettings || u.asideOpen || u.mobileMain,
   )
 }
 
@@ -71,7 +73,7 @@ function hasOverlay() {
   const u = useUi.getState()
   const m = useMsgUi.getState()
   if (useLightbox.getState().open || useVoiceMenu.getState().menu || useMediaHelp.getState().denied) return true
-  return Boolean(m.menu || m.forward || u.channelModal || u.groupModal || u.modal || u.profile || u.settings || u.serverSettings)
+  return Boolean(m.menu || m.forward || u.channelModal || u.botModal || u.groupModal || u.modal || u.profile || u.settings || u.serverSettings)
 }
 
 /** «Назад» на телефоне: закрываем то, что лежит сверху */
@@ -84,6 +86,7 @@ function closeTopLayer() {
   else if (m.menu) msgUi.closeMenu()
   else if (m.forward) msgUi.closeForward()
   else if (u.channelModal) ui.closeChannelModal()
+  else if (u.botModal) ui.closeBotModal()
   else if (u.groupModal) ui.closeGroupModal()
   else if (u.modal) ui.closeModal()
   else if (u.profile) ui.hideProfile()
@@ -165,6 +168,7 @@ export function Shell({ onLogout }: Props) {
       resetVoice() // выход из аккаунта — выходим и из голоса
       stop()
       chat.reset()
+      bots.reset() // скрытые ответы ботов — только до выхода
       ui.reset() // иначе после выхода и нового входа сразу открылись бы настройки
       msgUi.reset()
     }
@@ -224,6 +228,13 @@ export function Shell({ onLogout }: Props) {
       }),
     [],
   )
+
+  // Открыли по ссылке ?addbot=<id> — когда всё загрузилось, предлагаем добавить бота на один из своих серверов
+  useEffect(() => {
+    if (!ready) return
+    const botId = takeAddBotLink()
+    if (botId) ui.openBotModal({ botId })
+  }, [ready])
 
   // Окно сузилось до телефонного — правая колонка не должна сразу закрывать чат
   useEffect(() => {
@@ -288,6 +299,7 @@ export function Shell({ onLogout }: Props) {
     {/* окно канала открывается и из настроек сервера — поэтому снаружи «затемнённой» оболочки и поверх настроек */}
     <div className="modal-layer zoomed">
       <ChannelModal />
+      <AddBotModal />
     </div>
     {/* меню сообщения (правый клик) — порталом поверх всего */}
     <MessageMenu />

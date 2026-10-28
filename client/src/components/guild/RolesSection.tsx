@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { ArrowDown, ArrowUp, Check, Lock, Pipette, Plus, RotateCcw, Search, Shield, Trash2, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bot, Check, Lock, Pipette, Plus, RotateCcw, Search, Shield, Trash2, Users, X } from 'lucide-react'
 import { api, ApiError, type Guild, type Permission, type Role } from '../../lib/api'
 import { nameColor } from '../../lib/color'
 import { plural } from '../../lib/format'
@@ -239,7 +239,7 @@ function RoleEditor({ guild, role, tab, onTab, onDirty, nag, onDeleted }: Editor
             <button className="icon-btn" disabled={!canDown} onClick={() => void move(1)} data-tip="Ниже" aria-label="Опустить роль">
               <ArrowDown size={16} />
             </button>
-            {manageable && (
+            {manageable && !role.managed && (
               <button
                 className={`btn btn--sm ${confirmDelete ? 'btn--primary' : 'btn--ghost'} role-head__delete`}
                 onClick={() => void remove()}
@@ -252,6 +252,12 @@ function RoleEditor({ guild, role, tab, onTab, onDirty, nag, onDeleted }: Editor
         )}
       </header>
 
+      {role.managed && (
+        <p className="role-note role-note--bot">
+          <Bot size={15} /> Роль бота «{guild.members.find((m) => m.id === role.managed)?.displayName ?? 'бот'}». Её нельзя удалить или выдать кому-то ещё — она уйдёт вместе с ботом.
+          Права менять можно, кроме «Администратора».
+        </p>
+      )}
       {everyone ? (
         <p className="role-note">
           Эти права есть у каждого участника сервера. Другие роли могут только <b>добавить</b> права, а исключения в каналах — открыть или закрыть доступ точечно.
@@ -275,7 +281,7 @@ function RoleEditor({ guild, role, tab, onTab, onDirty, nag, onDeleted }: Editor
       <div className="role-body" key={tab}>
         {tab === 'look' && <LookTab view={view} disabled={!manageable} nameError={nameError} onChange={patch} />}
         {tab === 'perms' && <PermsTab guild={guild} role={role} permissions={view.permissions} disabled={!manageable} onChange={(permissions) => patch({ permissions })} />}
-        {tab === 'members' && <MembersTab guild={guild} role={role} disabled={!manageable} />}
+        {tab === 'members' && <MembersTab guild={guild} role={role} disabled={!manageable || Boolean(role.managed)} />}
       </div>
 
       {(dirty || saving) && (
@@ -435,13 +441,21 @@ function PermsTab({ guild, role, permissions, disabled, onChange }: { guild: Gui
           <h4 className="set-group__title">{g.title}</h4>
           {g.perms.map((p) => {
             const locked = !canGrant(guild, p)
+            // боту «Администратора» не дают никак
+            const botAdmin = Boolean(role.managed) && p === 'ADMINISTRATOR'
             return (
               <div key={p} className={`perm-row${p === 'ADMINISTRATOR' ? ' perm-row--admin' : ''}`}>
                 <Toggle
                   label={PERMISSION_INFO[p].label}
-                  hint={locked && !disabled ? `${PERMISSION_INFO[p].description} У тебя самого этого права нет.` : PERMISSION_INFO[p].description}
+                  hint={
+                    botAdmin
+                      ? 'Боту «Администратора» выдать нельзя.'
+                      : locked && !disabled
+                        ? `${PERMISSION_INFO[p].description} У тебя самого этого права нет.`
+                        : PERMISSION_INFO[p].description
+                  }
                   checked={permissions.includes(p)}
-                  disabled={disabled || locked}
+                  disabled={disabled || locked || botAdmin}
                   onChange={(on) => flip(p, on)}
                 />
               </div>

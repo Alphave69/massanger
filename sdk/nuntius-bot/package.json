@@ -1,0 +1,39 @@
+{
+  "name": "nuntius-bot",
+  "version": "0.1.0",
+  "description": "Библиотека для ботов мессенджера Nuntius: слэш-команды, события, Bot API",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "index.d.ts",
+    "examples",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/unit.test.js test/rest.test.js test/gateway.test.js"
+  },
+  "keywords": [
+    "nuntius",
+    "bot",
+    "chat"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "socket.io-client": "^4.8.0"
+  },
+  "devDependencies": {
+    "socket.io": "^4.8.0"
+  }
+}

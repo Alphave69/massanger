@@ -36,8 +36,8 @@ export function accentRgb(hex: string | null | undefined): string | null {
   return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`
 }
 
-/** Обрезать (если надо), загрузить и поставить; бросает UploadError с понятным текстом */
-export async function setProfileImage(slot: ProfileSlot, file: File, img: HTMLImageElement | null, crop: Crop) {
+/** Обрезать (если надо) и загрузить на сервер; ответ — загрузка (её id ставят аватаркой). Бросает UploadError с понятным текстом */
+export async function uploadProfileImage(slot: ProfileSlot, file: File, img: HTMLImageElement | null, crop: Crop) {
   const limits = uploadLimits()
   const max = slot === 'avatar' ? limits.avatarMaxBytes : limits.bannerMaxBytes
   let blob: Blob = file
@@ -50,7 +50,12 @@ export async function setProfileImage(slot: ProfileSlot, file: File, img: HTMLIm
     name = `${slot}.${out.type === 'image/webp' ? 'webp' : 'png'}`
   }
   if (blob.size > max) throw new UploadError(`Слишком большая картинка — максимум ${formatSize(max)}`)
-  const upload = await uploadFile(blob, name)
+  return uploadFile(blob, name)
+}
+
+/** Обрезать (если надо), загрузить и поставить; бросает UploadError с понятным текстом */
+export async function setProfileImage(slot: ProfileSlot, file: File, img: HTMLImageElement | null, crop: Crop) {
+  const upload = await uploadProfileImage(slot, file, img, crop)
   const { user } = await api.setProfileImage(slot, upload.id)
   chat.setMe(user)
   return user
@@ -60,4 +65,10 @@ export async function removeProfileImage(slot: ProfileSlot) {
   const { user } = await api.removeProfileImage(slot)
   chat.setMe(user)
   return user
+}
+
+/** Аватарка моего бота — та же обрезка, что и у своей */
+export async function setBotAvatar(botId: string, file: File, img: HTMLImageElement | null, crop: Crop) {
+  const upload = await uploadProfileImage('avatar', file, img, crop)
+  return (await api.setBotAvatar(botId, upload.id)).bot
 }

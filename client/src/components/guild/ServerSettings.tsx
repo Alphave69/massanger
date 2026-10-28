@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowUp, Check, Copy, Hash, LayoutGrid, Lock, LogOut, Pencil, Plus, Shield, Trash2, UserPlus, Users, Volume2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bot, Check, Copy, Hash, LayoutGrid, Lock, LogOut, Pencil, Plus, Shield, Trash2, UserPlus, Users, Volume2, X } from 'lucide-react'
 import { api, ApiError, PERMISSIONS, type Channel, type Guild } from '../../lib/api'
 import { initials, MEMBERS, plural } from '../../lib/format'
 import { can, isPrivateChannel, PERMISSION_INFO, rolesOf } from '../../lib/perms'
@@ -11,6 +11,7 @@ import { MobileBar, MobileTop, useSettingsSwipe } from '../settings/Settings'
 import { MembersSection } from './MembersSection'
 import { RoleChip } from './RoleBits'
 import { RolesSection } from './RolesSection'
+import { ServerBotsSection } from './ServerBotsSection'
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Что-то пошло не так')
 
@@ -27,7 +28,7 @@ export function ServerSettings() {
   useEffect(() => {
     if (!state) return
     // Esc в открытом поверх окне канала закрывает только его
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !useUi.getState().channelModal && ui.closeServerSettings()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !useUi.getState().channelModal && !useUi.getState().botModal && ui.closeServerSettings()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [state])
@@ -46,6 +47,7 @@ export function ServerSettings() {
     roles: can(guild, 'MANAGE_ROLES'),
     channels: can(guild, 'MANAGE_CHANNELS'),
     members: true,
+    bots: can(guild, 'MANAGE_SERVER'),
     invite: can(guild, 'CREATE_INVITE'),
   }
   // Права могли забрать прямо сейчас — тогда возвращаемся в «Обзор»
@@ -65,6 +67,7 @@ export function ServerSettings() {
       title: 'Люди',
       items: [
         { id: 'members', label: 'Участники', icon: Users },
+        { id: 'bots', label: 'Боты', icon: Bot },
         { id: 'invite', label: 'Приглашение', icon: UserPlus },
       ],
     },
@@ -107,6 +110,7 @@ export function ServerSettings() {
           {section === 'roles' && <RolesSection guild={guild} />}
           {section === 'channels' && <Channels guild={guild} />}
           {section === 'members' && <MembersSection guild={guild} />}
+          {section === 'bots' && <ServerBotsSection guild={guild} />}
           {section === 'invite' && <Invite guild={guild} />}
         </div>
         <div className="settings__tools">

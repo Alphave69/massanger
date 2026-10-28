@@ -21,10 +21,16 @@ export function MemberList({ guildId }: { guildId: string }) {
   // Сначала те, кто в сети, потом по имени
   const byPresence = (a: User, b: User) => Number(isOnline(statusOf(b.id))) - Number(isOnline(statusOf(a.id))) || byName(a, b)
 
-  // Роли «показывать отдельно» — своими группами (по высшей такой роли), остальные — как обычно: в сети / не в сети
+  // Роли «показывать отдельно» — своими группами (по высшей такой роли), остальные — как обычно: в сети / не в сети.
+  // Боты — своей группой, после тех, кто в сети
   const hoisted = new Map<string, { role: Role; users: User[] }>()
   const rest: User[] = []
+  const botList: User[] = []
   for (const m of guild.members) {
+    if (m.bot) {
+      botList.push(m)
+      continue
+    }
     const role = hoistedRoleOf(guild, m.id)
     if (!role) {
       rest.push(m)
@@ -51,6 +57,7 @@ export function MemberList({ guildId }: { guildId: string }) {
         <Group key={g.role.id} title={g.role.name} role={g.role} users={g.users.sort(byPresence)} guild={guild} statusOf={statusOf} offset={delay(g.users.length)} />
       ))}
       {on.length > 0 && <Group title="В сети" users={on} guild={guild} statusOf={statusOf} offset={delay(on.length)} />}
+      {botList.length > 0 && <Group title="Боты" users={botList.sort(byPresence)} guild={guild} statusOf={statusOf} offset={delay(botList.length)} />}
       {off.length > 0 && <Group title="Не в сети" users={off} guild={guild} statusOf={statusOf} offset={delay(off.length)} />}
     </aside>
   )

@@ -12,6 +12,7 @@ import { mentionsMe, readable } from './mentions'
 import { guildOfChannel } from './perms'
 import { nudgeSlow, slowDown, slowLeft } from './antispam'
 import { messagePreview } from './uploads'
+import { bots } from './bots'
 
 const TYPING_TTL = 3500
 const IDLE_AFTER = 5 * 60 * 1000 // через 5 минут без движений — «не активен»
@@ -135,6 +136,8 @@ export function connectRealtime(onUnauthorized: () => void) {
   s.on('message:new', (m: Message) => {
     const { isNew, isActive, mine } = chat.addMessage(m)
     if (!isNew) return
+    // бот ответил на мою команду — «думает…» больше не нужно
+    bots.onMessage(m)
     if (isActive) pulseSphere(mine ? 1 : 0.6)
     const st = useChat.getState()
     if (mine || isActive || m.authorId === SYSTEM_AUTHOR) return
@@ -167,6 +170,10 @@ export function connectRealtime(onUnauthorized: () => void) {
   s.on('message:deleted', ({ id, channelId }: { id: string; channelId: string }) => chat.removeMessage(channelId, id))
   // реакции и правки приходят целым сообщением
   s.on('message:update', (m: Message) => chat.updateMessage(m))
+  // скрытый ответ бота на мою команду — только у меня, в истории его нет
+  s.on('command:ephemeral', (e: { channelId: string; botId: string; interactionId: string; content: string }) => {
+    if (e?.channelId && e.botId) bots.addEphemeral(e)
+  })
   s.on('badge:earned', onBadgeEarned)
   s.on('egg:found', onEggFound)
   s.on('announce', onAnnounce)
@@ -277,7 +284,7 @@ function waitConnected(ms: number): Promise<boolean> {
   })
 }
 
-type Ack = { error?: string; message?: Message; code?: string; retryAfter?: number; retryAfterMs?: number }
+type Ack = { ok?: boolean; error?: string; message?: Message; code?: string; retryAfter?: number; retryAfterMs?: number }
 
 /** Один запрос с ответом: ответ сервера, 'offline' — связи нет, 'lost' — ответа нет за 8 с или связь оборвалась */
 function emitAck(event: string, payload: object): Promise<Ack | 'offline' | 'lost'> {
@@ -351,6 +358,30 @@ export async function sendMessage(channelId: string, content: string, replyTo?: 
   if (!message) return false
   if (chat.addMessage(message).isNew) pulseSphere(1)
   onMessageSent(content)
+  return true
+}
+
+/**
+ * Вызвать слэш-команду бота (вместо сообщения): true — бот получил команду и над полем ввода «думает…»,
+ * false — нет (тост с причиной уже показан: бот не в сети, нет прав, нет связи)
+ */
+export async function runBotCommand(channelId: string, botId: string, command: string, text: string): Promise<boolean> {
+  const sentAt = Date.now()
+  const res = await emitAck('command:run', { channelId, botId, command, text })
+  if (res === 'offline') {
+    chat.toast({ title: 'Нет соединения', text: 'Команда не отправлена — переподключаемся…', error: true })
+    return false
+  }
+  if (res === 'lost') {
+    chat.toast({ title: 'Команда не выполнена', text: 'Связь пропала — переподключаемся, попробуй ещё раз', error: true })
+    return false
+  }
+  // у команд свой лимит на сервере — сообщения он не тормозит, поэтому здесь просто тост с причиной
+  if (res.error) {
+    chat.toast({ title: res.code === 'slow_down' ? 'Полегче с командами' : 'Команда не выполнена', text: res.error, error: true })
+    return false
+  }
+  bots.startThinking(channelId, botId, command, sentAt)
   return true
 }
 

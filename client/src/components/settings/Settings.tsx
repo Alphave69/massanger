@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ComponentType, type RefObject } from 'react'
-import { ArrowLeft, Award, Bell, Crown, FlaskConical, IdCard, LogOut, Mic, Palette, ShieldCheck, UserRound, X } from 'lucide-react'
+import { ArrowLeft, Award, Bell, Bot, Crown, FlaskConical, IdCard, LogOut, Mic, Palette, ShieldCheck, UserRound, X } from 'lucide-react'
 import { versionClick } from '../../lib/eggs'
 import { useIsMobile } from '../../lib/mobile'
 import { useSettings } from '../../lib/settings'
@@ -17,6 +17,7 @@ import { NotificationsSection } from './NotificationsSection'
 import { BadgesSection } from './BadgesSection'
 import { LabSection } from './LabSection'
 import { AdminSection } from './AdminSection'
+import { BotsSection } from './BotsSection'
 
 type NavGroup = { group: string; items: { id: SettingsSection; label: string; icon: ComponentType<{ size?: number }> }[] }
 
@@ -38,6 +39,10 @@ const NAV: NavGroup[] = [
       { id: 'notifications', label: 'Уведомления', icon: Bell },
     ],
   },
+  {
+    group: 'Разработчикам',
+    items: [{ id: 'bots', label: 'Боты', icon: Bot }],
+  },
 ]
 
 /** Открывается пасхалкой «Разработчик» */
@@ -53,6 +58,7 @@ const SECTIONS: Record<SettingsSection, ComponentType> = {
   voice: VoiceSection,
   notifications: NotificationsSection,
   badges: BadgesSection,
+  bots: BotsSection,
   lab: LabSection,
   admin: AdminSection,
 }
