@@ -314,8 +314,10 @@ function Tile({ member, roomId, focused, onToggleFocus, onUnfocus, onFullscreen,
     if (isMe || !sharing || !el) return
     let level: 'full' | 'small' | null = null
     const report = () => {
-      // в пикселях экрана: на ретине плитка 200px показывает 400 строк
-      const next = el.clientHeight * (window.devicePixelRatio || 1) < 400 ? 'small' : 'full'
+      // В пикселях экрана (на ретине плитка 150px показывает 300 строк). Полоска (110px) и мелкая сетка — «мелко»,
+      // одиночная плитка даже в окне 1280×800 (~320px) — «крупно». С запасом в обе стороны, чтобы не дёргаться на границе
+      const px = el.clientHeight * (window.devicePixelRatio || 1)
+      const next = px < (level === 'small' ? 330 : 290) ? 'small' : 'full'
       if (next !== level) setWatchTile(userId, (level = next))
     }
     report()
