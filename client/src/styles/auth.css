@@ -88,11 +88,13 @@
   max-width: 400px;
   padding: 30px;
   border-radius: 20px;
-  background: rgb(var(--glass-rgb) / 0.78);
+  background: rgb(var(--glass-rgb) / 0.62);
   border: 1px solid var(--line-2);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 30px 80px -20px rgb(var(--shade-rgb) / 0.7);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    0 30px 80px -20px rgb(var(--shade-rgb) / 0.7);
   animation: card-in 0.7s 0.15s var(--ease-out) both;
 }
 
@@ -189,7 +191,7 @@
   padding: 20px 15px 6px;
   border-radius: var(--r-m);
   border: 1px solid var(--line-2);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.35);
   outline: none;
   color: var(--text);
   transition:
@@ -203,7 +205,7 @@
 }
 
 .field input:focus {
-  background: rgb(var(--fg-rgb) / 0.045);
+  background: rgb(var(--bg-rgb) / 0.45);
   border-color: rgb(var(--accent-rgb) / 0.6);
   box-shadow: var(--ring);
 }

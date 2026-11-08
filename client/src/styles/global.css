@@ -1,6 +1,7 @@
 /* =====================================================================
-   Nuntius — спокойный графит: карточки с тонкими рамками, тихий второстепенный текст,
-   редкий мятный акцент, моноширинные цифры. Свечения нет — его оставили «Неону» и «Ретро».
+   Nuntius — глубокий графит и стекло: полупрозрачные размытые панели над сферой и мягкими
+   цветовыми пятнами, волосяные рамки со световой кромкой, тихий второстепенный текст,
+   редкий светящийся мятный акцент, моноширинные цифры.
    ===================================================================== */
 
 :root {
@@ -12,10 +13,10 @@
   --accent-rgb: 62 207 142; /* акцент: активное, главные кнопки, бейджи, фокус */
   --on-accent-rgb: 6 36 26; /* текст на сплошном акценте */
   --glow-rgb: 62 207 142; /* свечение (только у тем, где оно есть) */
-  --theme-glow: 0; /* сила свечения темы: 0 — спокойные темы, >0 — «Неон», «Ретро» */
+  --theme-glow: 0.35; /* сила свечения темы: лёгкое у графита, сильное у «Неона» и «Ретро», 0 у светлых */
   --glow-user: 1; /* …и множитель из настроек */
   --shade-rgb: 0 0 0; /* тени и затемнения */
-  --shade-k: 0.7;
+  --shade-k: 0.8;
   --glass-rgb: 16 19 26; /* панели каркаса */
   --solid-rgb: 16 19 26; /* сплошная панель */
   --pop-rgb: 20 24 32; /* меню и всплывашки */
@@ -27,8 +28,8 @@
   --own-n-ink-rgb: 227 232 239;
   --danger-rgb: 255 122 112;
 
-  --panel-a: 0.86; /* плотность панелей (настройка) */
-  --panel-backdrop: none; /* размытие под панелями (настройка): blur(8px) и т.п. */
+  --panel-a: 0.5; /* плотность панелей (настройка): сквозь стекло видно сферу и фон */
+  --panel-backdrop: blur(14px) saturate(1.35); /* размытие под панелями (настройка) */
   --surface: #12161d; /* окна и карточки */
   --surface-2: #161b23; /* плитки, вложения */
   --surface-3: #1b2029; /* баннеры профиля */
@@ -43,7 +44,7 @@
   --text: #eef2f6;
   --text-1: #dde3eb;
   --text-2: #97a1b1;
-  --text-3: #737d8d;
+  --text-3: #7c8696;
   --danger: #ff7a70;
 
   --rk: 1; /* скругления: 0.35 — острые, 1 — обычные, 1.5 — круглые */
@@ -81,6 +82,12 @@
   --accent-tint: rgb(var(--accent-rgb) / 0.16); /* главные кнопки: подкрашенная пилюля */
   --accent-tint-2: rgb(var(--accent-rgb) / 0.26);
   --accent-line: rgb(var(--accent-rgb) / 0.34);
+  /* стекло всплывашек (меню, окна, тосты): плотнее панелей, но тоже просвечивает */
+  --pop-glass: rgb(var(--pop-rgb) / 0.8);
+  --blur-pop: blur(22px) saturate(1.4);
+  /* световая кромка сверху — у стекла есть грань */
+  --edge: inset 0 1px 0 rgb(var(--fg-rgb) / 0.08);
+  --edge-2: inset 0 1px 0 rgb(var(--fg-rgb) / 0.12);
   --own-edge-rgb: var(--accent-rgb);
   --danger-soft: rgb(var(--danger-rgb) / 0.14);
   --glow-k: calc(var(--theme-glow) * var(--glow-user));
@@ -94,13 +101,11 @@
   --line-2: rgb(var(--fg-rgb) / 0.14);
   --line-3: rgb(var(--fg-rgb) / 0.26);
 
-  /* тени: мягкие, вниз; свечение — только там, где тема его включает */
+  /* тени: мягкие, вниз, чуть подкрашенные; свечение — там, где тема его включает */
   --shadow-card: 0 1px 2px rgb(var(--shade-rgb) / calc(0.18 * var(--shade-k)));
-  --shadow-pop: 0 12px 36px rgb(var(--shade-rgb) / calc(0.4 * var(--shade-k))), 0 2px 6px rgb(var(--shade-rgb) / calc(0.2 * var(--shade-k)));
+  --shadow-glass: 0 30px 70px -30px rgb(var(--shade-rgb) / calc(0.75 * var(--shade-k))), 0 1px 0 rgb(var(--shade-rgb) / calc(0.2 * var(--shade-k)));
+  --shadow-pop: 0 18px 50px -12px rgb(var(--shade-rgb) / calc(0.6 * var(--shade-k))), 0 2px 8px rgb(var(--shade-rgb) / calc(0.25 * var(--shade-k)));
   --glow: 0 0 22px rgb(var(--glow-rgb) / calc(0.35 * var(--glow-k)));
-  --glow-strong:
-    0 0 0 1px rgb(var(--accent-rgb) / 0.5), 0 0 24px rgb(var(--glow-rgb) / calc(0.5 * var(--glow-k))),
-    0 0 64px rgb(var(--glow-rgb) / calc(0.18 * var(--glow-k)));
   --ring: 0 0 0 3px rgb(var(--accent-rgb) / 0.18); /* кольцо фокуса у полей */
 
   --r-s: calc(8px * var(--rk));
@@ -206,16 +211,52 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* ============ фон: редкая точечная сетка + тихий «фонарик» за курсором ============ */
+/* ============ фон: редкая точечная сетка, два мягких цветовых пятна и тихий «фонарик» за курсором ============ */
 
 .backdrop {
   position: fixed;
   inset: 0;
   z-index: 0;
+  overflow: hidden;
   pointer-events: none;
   background:
     radial-gradient(640px circle at var(--gx, -999px) var(--gy, -999px), rgb(var(--fg-rgb) / calc(0.035 * var(--bg-fx))), transparent 60%),
     radial-gradient(rgb(var(--fg-rgb) / calc(0.05 * var(--bg-fx))) 1px, transparent 1.5px) 0 0 / 28px 28px;
+}
+
+/* Пятна: большие радиальные градиенты без filter — рисуются один раз, дальше только едут по transform */
+.blob {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  opacity: var(--bg-fx);
+  will-change: transform;
+  animation: blob-drift 36s ease-in-out infinite alternate;
+}
+
+.blob--a {
+  left: -18vmax;
+  top: -22vmax;
+  background: radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 0.26), rgb(var(--accent-rgb) / 0.08) 35%, transparent 62%);
+}
+
+/* второе пятно — холодное, в цвет точек сферы */
+.blob--b {
+  right: -24vmax;
+  bottom: -28vmax;
+  background: radial-gradient(circle at 50% 50%, rgb(var(--sphere-rgb) / 0.16), rgb(var(--sphere-rgb) / 0.05) 35%, transparent 62%);
+  animation-duration: 44s;
+  animation-delay: -12s;
+}
+
+@keyframes blob-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(7vw, 5vh, 0) scale(1.08);
+  }
 }
 
 .backdrop::after {
@@ -256,7 +297,7 @@ button:disabled {
 }
 
 /* ============ рамка, подсвечивающаяся у курсора ============ */
-/* Координаты --mx/--my выставляет startGlowTracking(). Тихо: чуть светлее волосяной рамки */
+/* Координаты --mx/--my выставляет startGlowTracking(). Градиентная кромка: мята у курсора, светлая дальше */
 
 .glow::after {
   content: '';
@@ -266,7 +307,12 @@ button:disabled {
   padding: 1px;
   border-radius: inherit;
   pointer-events: none;
-  background: radial-gradient(240px circle at var(--mx, -999px) var(--my, -999px), rgb(var(--fg-rgb) / 0.28), transparent 55%);
+  background: radial-gradient(
+    280px circle at var(--mx, -999px) var(--my, -999px),
+    rgb(var(--accent-rgb) / 0.55),
+    rgb(var(--fg-rgb) / 0.22) 38%,
+    transparent 60%
+  );
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -309,15 +355,18 @@ button:disabled {
 }
 
 .btn--primary {
-  background: var(--accent-tint);
-  border-color: var(--accent-line);
+  background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.3), rgb(var(--accent-rgb) / 0.14));
+  border-color: rgb(var(--accent-rgb) / 0.42);
   color: var(--accent-ink);
-  box-shadow: var(--glow);
+  box-shadow:
+    inset 0 1px 0 rgb(var(--accent-rgb) / 0.28),
+    var(--glow);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--accent-tint-2);
-  border-color: rgb(var(--accent-rgb) / 0.5);
+  background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.4), rgb(var(--accent-rgb) / 0.22));
+  border-color: rgb(var(--accent-rgb) / 0.6);
+  transform: translateY(-1px);
 }
 
 /* сплошная заливка — когда кнопка одна и главная (вход, «Создать») */
@@ -332,15 +381,17 @@ button:disabled {
 }
 
 .btn--outline {
-  background: rgb(var(--fg-rgb) / 0.04);
+  background: rgb(var(--fg-rgb) / 0.05);
   border-color: var(--line-2);
   color: var(--text-1);
+  box-shadow: var(--edge);
 }
 
 .btn--outline:hover:not(:disabled) {
-  background: rgb(var(--fg-rgb) / 0.08);
+  background: rgb(var(--fg-rgb) / 0.09);
   border-color: var(--line-3);
   color: var(--text);
+  transform: translateY(-1px);
 }
 
 .btn--ghost {
@@ -412,13 +463,14 @@ button:disabled {
   color: var(--danger);
 }
 
-/* Круглая кнопка с рамкой — для шапок (как кнопки справа в шапке дашборда) */
+/* Круглая кнопка с рамкой — для шапок */
 .icon-btn--round {
   width: 36px;
   height: 36px;
   border-radius: 50%;
   border: 1px solid var(--line);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--fg-rgb) / 0.04);
+  box-shadow: var(--edge);
 }
 
 .icon-btn--round:hover {
@@ -432,8 +484,9 @@ button:disabled {
   border-radius: calc(18px * var(--rk));
   display: grid;
   place-items: center;
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--fg-rgb) / 0.04);
   border: 1px solid var(--line);
+  box-shadow: var(--edge);
   color: var(--text-2);
   transition:
     color var(--t-fast) ease,
@@ -446,8 +499,9 @@ button:disabled {
 
 .round-btn:hover {
   color: var(--text);
-  background: var(--hover);
-  border-color: var(--line-2);
+  background: var(--hover-2);
+  border-color: var(--line-3);
+  transform: translateY(-1px);
 }
 
 .round-btn:active {
@@ -487,6 +541,7 @@ button:disabled {
   background: var(--accent);
   color: var(--on-accent);
   font: 700 11px/1 var(--mono);
+  box-shadow: var(--glow);
   animation: pop-in var(--t-slow) var(--ease-spring);
 }
 
@@ -499,7 +554,8 @@ button:disabled {
   padding: 0 12px;
   border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgb(var(--fg-rgb) / 0.035);
+  background: rgb(var(--fg-rgb) / 0.045);
+  box-shadow: var(--edge);
   color: var(--text-2);
   font-size: 12.5px;
   font-weight: 500;
@@ -528,6 +584,7 @@ button:disabled {
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
+  box-shadow: 0 0 8px rgb(var(--glow-rgb) / calc(0.8 * var(--glow-k)));
 }
 
 .chip__dot--off {
@@ -555,7 +612,7 @@ button.chip:hover {
   padding: 0 14px;
   border-radius: var(--r-m);
   border: 1px solid var(--line-2);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.35);
   outline: none;
   color: var(--text);
   font-size: 14.5px;
@@ -575,7 +632,7 @@ button.chip:hover {
 
 .input:focus {
   border-color: rgb(var(--accent-rgb) / 0.6);
-  background: rgb(var(--fg-rgb) / 0.045);
+  background: rgb(var(--bg-rgb) / 0.45);
   box-shadow: var(--ring);
 }
 
@@ -620,6 +677,7 @@ button.chip:hover {
 
 .avatar__badge--online {
   color: var(--accent);
+  filter: drop-shadow(0 0 4px rgb(var(--glow-rgb) / calc(0.7 * var(--glow-k))));
 }
 
 .avatar__badge--offline {
@@ -664,7 +722,7 @@ button.chip:hover {
   pointer-events: none;
   opacity: 0;
   z-index: 50;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-pop);
   transition:
     opacity var(--t-fast) ease,
     translate var(--t) var(--ease-out);
@@ -756,7 +814,7 @@ button.chip:hover {
   place-items: center;
   border-radius: calc(12px * var(--rk));
   border: 1px solid var(--line-2);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.35);
   font: 600 24px/1 var(--mono);
   color: var(--text);
   transition:

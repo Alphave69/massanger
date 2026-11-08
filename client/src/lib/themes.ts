@@ -97,7 +97,7 @@ const BLACK: Palette = {
   shadeK: 1,
 }
 
-/** Тема по умолчанию: почти чёрный графит с холодным оттенком, тонкие рамки, мятный акцент — и без свечения */
+/** Тема по умолчанию: почти чёрный графит с холодным оттенком, стеклянные панели, тонкие рамки, мятный акцент с лёгким свечением */
 const GRAPHITE_MINT: Palette = {
   fg: '#dfe5ee',
   bg: '#0a0c10',
@@ -122,15 +122,15 @@ const GRAPHITE_MINT: Palette = {
   text: '#eef2f6',
   text1: '#dde3eb',
   text2: '#97a1b1',
-  text3: '#737d8d',
+  text3: '#7c8696',
   danger: '#ff7a70',
-  glowK: 0,
-  shadeK: 0.7,
+  glowK: 0.35,
+  shadeK: 0.8,
 }
 
 export const THEMES: ThemeInfo[] = [
   // ---------- тёмные ----------
-  { id: 'graphite-mint', name: 'Мятный графит', hint: 'Глубокий графит, тонкие рамки и капля мяты', tone: 'dark', p: GRAPHITE_MINT },
+  { id: 'graphite-mint', name: 'Мятный графит', hint: 'Глубокий графит, стекло и капля мяты', tone: 'dark', p: GRAPHITE_MINT },
   { id: 'black', name: 'Чёрная', hint: 'Чистый чёрный и белый акцент', tone: 'dark', p: BLACK },
   {
     id: 'graphite',
@@ -727,7 +727,7 @@ export function lookVars(t: ThemeInfo, look: LookColors): Record<string, string>
   // сфера следует за акцентом вместе с оттенком поверхностей
   const sphere = tint ? mix(rgb(p.sphere), accent, tint * (dark ? 0.6 : 0.4)) : rgb(p.sphere)
   // акцент как цвет текста (ссылки, @упоминания): на фоне и в пузырях — контраст ≥ 4.5:1
-  const ink = ensureContrast(accent, [bg, surface, bubble], 4.6, t.tone)
+  const ink = ensureContrast(accent, [bg, surface, bubble], 5, t.tone)
   // красный «опасного» — тоже текст (ошибки, «Удалить»): на фоне, окнах и меню ≥ 4.5:1
   const danger = ensureContrast(rgb(p.danger), [bg, surface, rgb(p.pop)], 4.6, t.tone)
   // «свои сообщения нейтральным»: пузырь чуть заметнее чужих, текст — как в пузырях

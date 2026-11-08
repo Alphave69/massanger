@@ -62,7 +62,7 @@
 
 .shell.is-behind {
   transform: scale(0.97);
-  opacity: 0.3;
+  opacity: 0.35;
   pointer-events: none;
 }
 
@@ -159,11 +159,15 @@ p.muted {
   scrollbar-width: none;
   padding: 0 8px 8px;
   border-radius: calc(16px * var(--rk));
-  background: var(--pop);
+  background: var(--pop-glass);
   border: 1px solid var(--line-2);
-  box-shadow: var(--shadow-pop);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
   transform-origin: bottom center;
-  animation: menu-up 0.22s var(--ease-out);
+  animation: menu-up 0.26s var(--ease-spring);
 }
 
 .self-popout::-webkit-scrollbar {
@@ -192,7 +196,7 @@ p.muted {
 .self-popout__avatar {
   padding: 4px;
   border-radius: var(--avatar-r);
-  background: var(--pop);
+  background: var(--panel-solid);
 }
 
 .self-popout__edit {
@@ -251,14 +255,14 @@ p.muted {
   inset: 0;
   z-index: 300;
   display: flex;
-  background: rgb(var(--bg-rgb) / 0.6);
-  animation: settings-in 0.3s var(--ease-out);
+  background: rgb(var(--bg-rgb) / 0.35);
+  animation: settings-in 0.34s var(--ease-spring);
 }
 
 @keyframes settings-in {
   from {
     opacity: 0;
-    transform: scale(1.02);
+    transform: scale(1.03);
   }
 }
 
@@ -267,8 +271,10 @@ p.muted {
   display: flex;
   justify-content: flex-end;
   overflow-y: auto;
-  background: rgb(var(--glass-rgb) / 0.94);
+  background: rgb(var(--glass-rgb) / 0.62);
   border-right: 1px solid var(--line);
+  -webkit-backdrop-filter: var(--panel-backdrop);
+  backdrop-filter: var(--panel-backdrop);
   scrollbar-width: thin;
 }
 
@@ -404,7 +410,9 @@ p.muted {
   display: flex;
   align-items: flex-start;
   overflow-y: auto;
-  background: rgb(var(--bg-rgb) / 0.78);
+  background: rgb(var(--bg-rgb) / 0.5);
+  -webkit-backdrop-filter: var(--panel-backdrop);
+  backdrop-filter: var(--panel-backdrop);
 }
 
 .settings__content-inner {
@@ -437,7 +445,8 @@ p.muted {
   place-items: center;
   border-radius: 50%;
   border: 1px solid var(--line-2);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--fg-rgb) / 0.05);
+  box-shadow: var(--edge);
   transition:
     border-color var(--t) ease,
     color var(--t) ease,
@@ -552,16 +561,17 @@ p.muted {
   position: relative;
   border-radius: calc(16px * var(--rk));
   border: 1px solid var(--line);
-  background: var(--surface);
+  background: rgb(var(--glass-rgb) / 0.55);
+  box-shadow: var(--edge);
   overflow: hidden;
 }
 
 .account-card__banner {
   height: 96px;
   background:
-    radial-gradient(circle at 18% 140%, rgb(var(--accent-rgb) / 0.22), transparent 55%),
-    linear-gradient(180deg, rgb(var(--fg-rgb) / 0.04), transparent),
-    var(--surface-3);
+    radial-gradient(circle at 18% 140%, rgb(var(--accent-rgb) / 0.32), transparent 55%),
+    radial-gradient(circle at 90% -20%, rgb(var(--fg-rgb) / 0.12), transparent 55%),
+    rgb(var(--fg-rgb) / 0.04);
   border-bottom: 1px solid var(--line);
 }
 
@@ -576,7 +586,7 @@ p.muted {
 .account-card__avatar {
   padding: 4px;
   border-radius: var(--avatar-r);
-  background: var(--surface);
+  background: var(--panel-solid);
 }
 
 .account-card__who {
@@ -728,9 +738,13 @@ p.muted {
 .preview-card {
   position: relative;
   border-radius: calc(16px * var(--rk));
-  background: var(--surface);
+  background: rgb(var(--glass-rgb) / 0.8);
   border: 1px solid var(--line-2);
-  box-shadow: var(--shadow-pop);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
 }
 
 .profile__bio {
@@ -748,9 +762,13 @@ p.muted {
   margin-top: 32px;
   padding: 10px 10px 10px 20px;
   border-radius: calc(14px * var(--rk));
-  background: var(--pop);
+  background: var(--pop-glass);
   border: 1px solid var(--line-2);
-  box-shadow: var(--shadow-pop);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
   color: var(--text);
   font-weight: 500;
   font-size: 14px;
@@ -785,7 +803,8 @@ p.muted {
   border: 1px solid var(--line);
   background:
     radial-gradient(rgb(var(--fg-rgb) / 0.05) 1px, transparent 1.5px) 0 0 / 22px 22px,
-    rgb(var(--glass-rgb) / 0.9);
+    rgb(var(--glass-rgb) / 0.55);
+  box-shadow: var(--edge);
 }
 
 .appearance-preview__me {
@@ -867,6 +886,7 @@ p.muted {
 .switch.is-on {
   background: var(--accent);
   border-color: var(--accent);
+  box-shadow: 0 0 14px rgb(var(--glow-rgb) / calc(0.5 * var(--glow-k)));
 }
 
 .switch.is-on .switch__knob {
@@ -1087,7 +1107,7 @@ p.muted {
   padding: 0 40px 0 14px;
   border-radius: var(--r-m);
   border: 1px solid var(--line-2);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.35);
   color: var(--text);
   font-size: 14px;
   outline: none;

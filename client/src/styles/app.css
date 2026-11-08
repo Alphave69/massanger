@@ -1,5 +1,5 @@
 /* =====================================================================
-   Каркас: три спокойные панели-карточки на графитовом фоне со сферой
+   Каркас: три стеклянные панели над графитовым фоном со сферой и цветовыми пятнами
    ===================================================================== */
 
 .shell {
@@ -16,21 +16,29 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--panel);
+  /* сверху — лёгкий блик, как на стекле */
+  background: linear-gradient(180deg, rgb(var(--fg-rgb) / 0.035), transparent 140px), var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-l);
-  /* размытие сферы за панелями — из «Внешнего вида» (по умолчанию нет).
+  /* размытие сферы за панелями — из «Внешнего вида».
      Порядок важен: если -webkit- идёт вторым, сборщик CSS выкидывает обычное свойство — и в Chrome размытия нет */
   -webkit-backdrop-filter: var(--panel-backdrop);
   backdrop-filter: var(--panel-backdrop);
-  box-shadow: var(--shadow-card);
-  animation: panel-in 0.45s var(--ease-out) both;
+  box-shadow:
+    var(--edge),
+    var(--shadow-glass);
+  animation: panel-in 0.5s var(--ease-out) both;
+}
+
+/* центральная панель ближе к зрителю — на полтона светлее боковых */
+.main.panel {
+  background: linear-gradient(180deg, rgb(var(--fg-rgb) / 0.05), rgb(var(--fg-rgb) / 0.018) 140px), var(--panel);
 }
 
 @keyframes panel-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px) scale(0.99);
   }
 }
 
@@ -59,8 +67,9 @@
   display: grid;
   place-items: center;
   border-radius: calc(13px * var(--rk));
-  background: rgb(var(--fg-rgb) / 0.04);
+  background: rgb(var(--fg-rgb) / 0.05);
   border: 1px solid var(--line);
+  box-shadow: var(--edge);
   color: var(--text-2);
   font-weight: 600;
   font-size: 14px;
@@ -75,19 +84,22 @@
 .dock__item:hover .dock__tile {
   color: var(--text);
   background: var(--hover-2);
-  border-color: var(--line-2);
-  transform: translateY(-1px);
+  border-color: var(--line-3);
+  transform: translateY(-2px);
 }
 
 .dock__item:active .dock__tile {
   transform: scale(0.95);
 }
 
-/* выбранный сервер — светлая «пилюля», полоска акцента слева */
+/* выбранный сервер — светлая «пилюля» с лёгкой мятной кромкой, полоска акцента слева */
 .dock__item.is-active .dock__tile {
-  background: var(--hover-2);
+  background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.12), rgb(var(--fg-rgb) / 0.06));
   color: var(--text);
-  border-color: var(--line-3);
+  border-color: rgb(var(--accent-rgb) / 0.3);
+  box-shadow:
+    var(--edge-2),
+    0 0 20px rgb(var(--glow-rgb) / calc(0.25 * var(--glow-k)));
 }
 
 .dock__tile--home {
@@ -117,6 +129,7 @@
   height: 0;
   border-radius: 0 calc(3px * var(--rk)) calc(3px * var(--rk)) 0;
   background: var(--accent);
+  box-shadow: 0 0 10px rgb(var(--glow-rgb) / calc(0.8 * var(--glow-k)));
   transform: translateY(-50%);
   transition: height var(--t-slow) var(--ease-spring);
 }
@@ -146,7 +159,9 @@
   background: var(--accent);
   color: var(--on-accent);
   font: 700 10.5px/1 var(--mono);
-  box-shadow: 0 0 0 3px var(--panel-solid);
+  box-shadow:
+    0 0 0 3px var(--panel-solid),
+    0 0 14px rgb(var(--glow-rgb) / calc(0.6 * var(--glow-k)));
   animation: pop-in var(--t-slow) var(--ease-spring);
   pointer-events: none;
 }
@@ -239,6 +254,7 @@
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
+  box-shadow: 0 0 8px rgb(var(--glow-rgb) / calc(0.8 * var(--glow-k)));
 }
 
 @keyframes live {
@@ -336,6 +352,7 @@
 .nav-item:hover {
   background: var(--hover);
   color: var(--text);
+  transform: translateX(2px);
 }
 
 .channel:active,
@@ -343,10 +360,16 @@
   transform: scale(0.985);
 }
 
+/* выбранное — светлая пилюля с мятной кромкой слева и лёгким свечением */
 .channel.is-active,
 .nav-item.is-active {
-  background: var(--hover-2);
+  background: linear-gradient(90deg, rgb(var(--accent-rgb) / 0.14), rgb(var(--fg-rgb) / 0.07) 60%);
   color: var(--text);
+  box-shadow:
+    inset 2px 0 0 var(--accent),
+    var(--edge),
+    0 0 18px rgb(var(--glow-rgb) / calc(0.22 * var(--glow-k)));
+  transform: none;
 }
 
 .nav-item.is-active .count-badge {
@@ -368,7 +391,11 @@
 }
 
 .channel.is-active .channel__glyph {
-  color: var(--text);
+  color: var(--accent-ink);
+}
+
+.nav-item.is-active > svg {
+  color: var(--accent-ink);
 }
 
 .channel.has-unread {
@@ -382,6 +409,7 @@
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
+  box-shadow: 0 0 8px rgb(var(--glow-rgb) / calc(0.8 * var(--glow-k)));
   animation: pop-in var(--t-slow) var(--ease-spring);
 }
 
@@ -415,6 +443,7 @@
 
 .dm-row:hover {
   background: var(--hover);
+  transform: translateX(2px);
 }
 
 .dm-row:active {
@@ -422,7 +451,11 @@
 }
 
 .dm-row.is-active {
-  background: var(--hover-2);
+  background: linear-gradient(90deg, rgb(var(--accent-rgb) / 0.12), rgb(var(--fg-rgb) / 0.07) 60%);
+  box-shadow:
+    inset 2px 0 0 var(--accent),
+    var(--edge);
+  transform: none;
 }
 
 .dm-row__text {
@@ -463,17 +496,21 @@
   z-index: 20;
   padding: 6px;
   border-radius: calc(14px * var(--rk));
-  background: var(--pop);
+  background: var(--pop-glass);
   border: 1px solid var(--line-2);
-  box-shadow: var(--shadow-pop);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
   transform-origin: top center;
-  animation: menu-in 0.18s var(--ease-out);
+  animation: menu-in 0.24s var(--ease-spring);
 }
 
 @keyframes menu-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-8px) scale(0.96);
   }
 }
 
@@ -517,8 +554,9 @@
   margin: 8px;
   padding: 6px;
   border-radius: calc(14px * var(--rk));
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--fg-rgb) / 0.04);
   border: 1px solid var(--line);
+  box-shadow: var(--edge);
 }
 
 .userbar__me {
@@ -567,17 +605,21 @@
   z-index: 30;
   padding: 8px;
   border-radius: calc(16px * var(--rk));
-  background: var(--pop);
+  background: var(--pop-glass);
   border: 1px solid var(--line-2);
-  box-shadow: var(--shadow-pop);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
   transform-origin: bottom center;
-  animation: menu-up 0.22s var(--ease-out);
+  animation: menu-up 0.26s var(--ease-spring);
 }
 
 @keyframes menu-up {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: translateY(10px) scale(0.96);
   }
 }
 
@@ -596,7 +638,7 @@
   padding: 0 34px 0 12px;
   border-radius: calc(10px * var(--rk));
   border: 1px solid var(--line-2);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.35);
   outline: none;
   color: var(--text);
   font-size: 13px;
@@ -770,6 +812,7 @@
   border-radius: calc(9px * var(--rk));
   background: rgb(var(--fg-rgb) / 0.06);
   border: 1px solid var(--line);
+  box-shadow: var(--edge);
   color: var(--text-2);
   font: 600 16px/1 var(--mono);
 }
@@ -801,12 +844,14 @@
   height: 36px;
   border-radius: 50%;
   border: 1px solid var(--line);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--fg-rgb) / 0.045);
+  box-shadow: var(--edge);
 }
 
 .main__actions .icon-btn:hover {
-  border-color: var(--line-2);
+  border-color: var(--line-3);
   background: var(--hover-2);
+  transform: translateY(-1px);
 }
 
 .main__actions .icon-btn.is-active {
@@ -858,10 +903,13 @@
   place-items: center;
   margin-bottom: 16px;
   border-radius: calc(20px * var(--rk));
-  background: var(--accent-tint);
+  background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.26), rgb(var(--accent-rgb) / 0.1));
   border: 1px solid var(--accent-line);
   color: var(--accent-ink);
   font: 600 36px/1 var(--mono);
+  box-shadow:
+    inset 0 1px 0 rgb(var(--accent-rgb) / 0.3),
+    0 0 40px rgb(var(--glow-rgb) / calc(0.35 * var(--glow-k)));
 }
 
 .welcome .avatar {
@@ -913,7 +961,7 @@
   padding: 5px 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.35);
 }
 
 /* Группа сообщений одного автора */
@@ -1005,13 +1053,16 @@
   --accent: rgb(var(--own-rgb));
   --on-accent: rgb(var(--own-ink-rgb));
   border-radius: calc(16px * var(--rk)) calc(16px * var(--rk)) calc(5px * var(--rk)) calc(16px * var(--rk));
-  background: rgb(var(--own-rgb));
-  border-color: rgb(var(--own-edge-rgb) / 0.3);
+  background: linear-gradient(180deg, rgb(var(--own-edge-rgb) / 0.08), transparent 60%), rgb(var(--own-rgb));
+  border-color: rgb(var(--own-edge-rgb) / 0.32);
   color: rgb(var(--own-ink-rgb));
+  box-shadow:
+    inset 0 1px 0 rgb(var(--own-edge-rgb) / 0.14),
+    0 0 24px rgb(var(--glow-rgb) / calc(0.12 * var(--glow-k)));
 }
 
 .mgroup--mine .bubble:hover {
-  border-color: rgb(var(--own-edge-rgb) / 0.5);
+  border-color: rgb(var(--own-edge-rgb) / 0.55);
 }
 
 .bubble__text {
@@ -1116,8 +1167,9 @@
   gap: 8px;
   padding: 6px 6px 6px 16px;
   border-radius: calc(16px * var(--rk));
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.4);
   border: 1px solid var(--line-2);
+  box-shadow: var(--edge);
   transition:
     border-color var(--t) ease,
     background-color var(--t) ease,
@@ -1125,9 +1177,12 @@
 }
 
 .composer__box:focus-within {
-  border-color: rgb(var(--accent-rgb) / 0.5);
-  background: rgb(var(--fg-rgb) / 0.045);
-  box-shadow: var(--ring);
+  border-color: rgb(var(--accent-rgb) / 0.55);
+  background: rgb(var(--bg-rgb) / 0.5);
+  box-shadow:
+    var(--edge),
+    var(--ring),
+    0 0 30px rgb(var(--glow-rgb) / calc(0.14 * var(--glow-k)));
 }
 
 .composer textarea {
@@ -1168,10 +1223,12 @@
   background: var(--accent);
   color: var(--on-accent);
   transform: scale(1);
+  box-shadow: 0 0 20px rgb(var(--glow-rgb) / calc(0.55 * var(--glow-k)));
 }
 
 .composer__send.is-ready:hover {
-  transform: translateY(-1px) scale(1.03);
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 0 28px rgb(var(--glow-rgb) / calc(0.8 * var(--glow-k)));
 }
 
 .composer__ring {
@@ -1265,7 +1322,8 @@
   padding: 3px;
   border-radius: var(--r-pill);
   border: 1px solid var(--line);
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.3);
+  box-shadow: var(--edge);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1287,11 +1345,12 @@
   left: 0;
   width: var(--tab-w, 0px);
   border-radius: var(--r-pill);
-  background: var(--hover-2);
+  background: rgb(var(--fg-rgb) / 0.12);
+  box-shadow: var(--edge-2);
   transform: translateX(var(--tab-x, 0px));
   transition:
-    transform var(--t-slow) var(--ease-out),
-    width var(--t-slow) var(--ease-out);
+    transform 0.32s var(--ease-spring),
+    width 0.32s var(--ease-spring);
   pointer-events: none;
 }
 
@@ -1345,9 +1404,10 @@
 
 /* «Добавить в друзья» — подкрашенная акцентом пилюля со значком */
 .tab--accent {
-  background: var(--accent-tint);
+  background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.28), rgb(var(--accent-rgb) / 0.12));
   color: var(--accent-ink);
   font-weight: 600;
+  box-shadow: inset 0 1px 0 rgb(var(--accent-rgb) / 0.26);
 }
 
 .tab--accent:hover {
@@ -1403,8 +1463,10 @@
 }
 
 .friend:hover {
-  background: rgb(var(--fg-rgb) / 0.03);
-  border-color: var(--line);
+  background: linear-gradient(135deg, rgb(var(--fg-rgb) / 0.05), rgb(var(--accent-rgb) / 0.05));
+  border-color: rgb(var(--accent-rgb) / 0.25);
+  box-shadow: var(--edge);
+  transform: translateY(-1px);
 }
 
 .friend__who {
@@ -1474,8 +1536,9 @@
   gap: 8px;
   padding: 6px 6px 6px 16px;
   border-radius: calc(16px * var(--rk));
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.4);
   border: 1px solid var(--line-2);
+  box-shadow: var(--edge);
   transition:
     border-color var(--t) ease,
     box-shadow var(--t) ease;
@@ -1604,11 +1667,13 @@
   animation: rise-in var(--t-slow) var(--ease-out) both;
   transition:
     background-color var(--t-fast) ease,
+    transform var(--t) var(--ease-out),
     opacity var(--t-slow) ease;
 }
 
 .member:hover {
   background: var(--hover);
+  transform: translateX(2px);
 }
 
 .member--offline {
@@ -1658,8 +1723,8 @@
   border-radius: calc(15px * var(--rk)) calc(15px * var(--rk)) 0 0;
   border-bottom: 1px solid var(--line);
   background:
-    radial-gradient(circle at 20% 130%, rgb(var(--accent-rgb) / 0.22), transparent 60%),
-    linear-gradient(180deg, rgb(var(--fg-rgb) / 0.04), transparent),
+    radial-gradient(circle at 20% 130%, rgb(var(--accent-rgb) / 0.32), transparent 60%),
+    radial-gradient(circle at 90% -20%, rgb(var(--fg-rgb) / 0.12), transparent 55%),
     var(--surface-3);
 }
 
@@ -1754,16 +1819,20 @@
   position: fixed;
   z-index: 60;
   border-radius: calc(16px * var(--rk));
-  background: var(--surface);
+  background: rgb(var(--glass-rgb) / 0.86);
   border: 1px solid var(--line-2);
-  box-shadow: var(--shadow-pop);
-  animation: card-pop 0.22s var(--ease-out);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
+  animation: card-pop 0.28s var(--ease-spring);
 }
 
 @keyframes card-pop {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(4px);
+    transform: scale(0.94) translateY(8px);
   }
 }
 
@@ -1777,9 +1846,9 @@
   place-items: safe center;
   overflow-y: auto;
   padding: 16px;
-  background: rgb(var(--bg-rgb) / 0.7);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgb(var(--bg-rgb) / 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   animation: fade-in 0.2s ease;
 }
 
@@ -1789,16 +1858,20 @@
   max-width: 460px;
   padding: 28px;
   border-radius: calc(18px * var(--rk));
-  background: var(--surface);
+  background: rgb(var(--glass-rgb) / 0.8);
   border: 1px solid var(--line-2);
-  box-shadow: var(--shadow-pop);
-  animation: modal-in 0.26s var(--ease-spring);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
+  animation: modal-in 0.34s var(--ease-spring);
 }
 
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(8px);
+    transform: scale(0.92) translateY(16px);
   }
 }
 
@@ -1857,7 +1930,7 @@
   gap: 8px;
   padding: 6px;
   border-radius: calc(14px * var(--rk));
-  background: rgb(var(--fg-rgb) / 0.03);
+  background: rgb(var(--bg-rgb) / 0.35);
   border: 1px solid var(--line-2);
 }
 
@@ -1905,25 +1978,30 @@
   width: 330px;
   padding: 12px 14px;
   border-radius: calc(14px * var(--rk));
-  background: rgb(var(--pop-rgb) / 0.94);
+  background: var(--pop-glass);
   border: 1px solid var(--line-2);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: var(--shadow-pop);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
   overflow: hidden;
   pointer-events: auto;
-  animation: toast-in 0.3s var(--ease-out);
-  transition: border-color var(--t) ease;
+  animation: toast-in 0.42s var(--ease-spring);
+  transition:
+    border-color var(--t) ease,
+    transform var(--t) var(--ease-out);
 }
 
 .toast--action:hover {
-  border-color: var(--line-3);
+  border-color: rgb(var(--accent-rgb) / 0.35);
+  transform: translateY(-1px);
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(48px) scale(0.96);
   }
 }
 
@@ -1960,6 +2038,7 @@
   width: 100%;
   height: 2px;
   background: var(--accent);
+  box-shadow: 0 0 8px rgb(var(--glow-rgb) / calc(0.8 * var(--glow-k)));
   transform-origin: left;
   animation: toast-timer 4.5s linear forwards;
 }
@@ -1982,12 +2061,14 @@
   width: min(340px, calc(100vw - 32px));
   padding: 14px 16px 16px;
   border-radius: calc(14px * var(--rk));
-  background: rgb(var(--pop-rgb) / 0.96);
+  background: var(--pop-glass);
   border: 1px solid var(--line-2);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: var(--shadow-pop);
-  animation: toast-in 0.3s var(--ease-out);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
+  animation: toast-in 0.42s var(--ease-spring);
 }
 
 .update-note b {
@@ -2033,7 +2114,9 @@
   translate: -50% 0;
   padding: 7px 16px;
   border-radius: 0 0 calc(12px * var(--rk)) calc(12px * var(--rk));
-  background: var(--pop);
+  background: var(--pop-glass);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
   border: 1px solid var(--line-2);
   border-top: 0;
   color: var(--text);

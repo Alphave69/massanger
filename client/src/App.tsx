@@ -111,7 +111,11 @@ export function App() {
 
   return (
     <>
-      <div className="backdrop" aria-hidden="true" />
+      <div className="backdrop" aria-hidden="true">
+        {/* два мягких цветовых пятна за сферой — только transform, на телефонах выключены (mobile.css) */}
+        <span className="blob blob--a" />
+        <span className="blob blob--b" />
+      </div>
       <ParticleSphere mode={sphereMode} className={`bg-sphere${landing ? ' bg-sphere--landing' : ''}`} />
       {phase === 'checking' && !download && (
         <div className="splash">
