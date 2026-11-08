@@ -64,6 +64,9 @@ export interface VideoStat {
   kbps: number
 }
 
+/** Как зритель видит мою демонстрацию: крупно, маленькой плиткой (полоска) или никак (вкладка скрыта, ушёл в текстовый канал) */
+export type WatchLevel = 'full' | 'small' | 'off'
+
 export interface PeerLink {
   /** direct — напрямую; relay-* — через наш сервер (TURN): по UDP или по TCP (хуже всего для видео) */
   path: 'direct' | 'relay-udp' | 'relay-tcp' | null
@@ -152,6 +155,16 @@ function rtcConfig(): RTCConfiguration {
   return { iceServers, iceTransportPolicy: useSettings.getState().forceRelay && hasTurn ? 'relay' : 'all' }
 }
 const peers = new Map<string, Peer>()
+/** Как меня смотрит каждый зритель (он сам сообщает по voice:watch); нет записи — считаем, что крупно */
+const watchers = new Map<string, WatchLevel>()
+/** Что я уже сообщил каждому про его демонстрацию — одно и то же не шлём */
+const watchSent = new Map<string, WatchLevel>()
+/** Плитки чужих демонстраций, которые сейчас на сцене, и их размер */
+const watchTiles = new Map<string, Exclude<WatchLevel, 'off'>>()
+let pageHidden = typeof document !== 'undefined' && document.hidden
+let hiddenTimer = 0
+let watchTimer = 0
+let watchDue = 0
 let timers: number[] = []
 let stopRingback: (() => void) | null = null
 let stopRingtone: (() => void) | null = null
@@ -426,6 +439,7 @@ function createPeer(userId: string, joinedAt: number, initiator: boolean): Peer 
   pc.onsignalingstatechange = () => pc.signalingState === 'stable' && tunePeerScreen(peer)
   if (initiator) addLocalTracks(peer)
   tuneScreenSenders() // зрителей стало больше — всем потолок пониже
+  scheduleWatch() // новому (или перезашедшему) собеседнику — заново, как я смотрю его экран
   return peer
 }
 
@@ -436,7 +450,10 @@ function createPeer(userId: string, joinedAt: number, initiator: boolean): Peer 
  * 1–2 зрителя — до 1080p, больше — до 720p; общий исходящий поток ~6 Мбит/с делим на всех
  */
 function screenLimits() {
-  const viewers = Math.max(1, peers.size)
+  // Кто спрятал вкладку или ушёл в текстовый канал, кадров не получает — на него полосу не делим
+  let viewers = 0
+  for (const peer of peers.values()) if (watchers.get(peer.userId) !== 'off') viewers++
+  viewers = Math.max(1, viewers)
   return {
     maxHeight: viewers >= 3 ? 720 : 1080,
     maxBitrate: Math.max(800_000, Math.min(2_500_000, Math.floor(6_000_000 / viewers))),
@@ -445,16 +462,26 @@ function screenLimits() {
 
 function tunePeerScreen(peer: Peer) {
   const limits = screenLimits()
-  for (const sender of peer.screenSenders) void tuneScreenSender(sender, limits)
+  const level = watchers.get(peer.userId) ?? 'full'
+  for (const sender of peer.screenSenders) void tuneScreenSender(sender, level, limits)
 }
+
+/** Маленькая плитка у зрителя (полоска под демонстрациями): больше 360p и 15 к/с ему не видно */
+const SMALL_TILE = { maxHeight: 360, maxBitrate: 500_000 }
 
 function tuneScreenSenders() {
   for (const peer of peers.values()) tunePeerScreen(peer)
 }
 
-async function tuneScreenSender(sender: RTCRtpSender, { maxHeight, maxBitrate }: ReturnType<typeof screenLimits>) {
+async function tuneScreenSender(sender: RTCRtpSender, level: WatchLevel, limits: ReturnType<typeof screenLimits>) {
   const track = sender.track
   if (track?.kind !== 'video') return
+  const small = level === 'small'
+  const maxHeight = small ? Math.min(SMALL_TILE.maxHeight, limits.maxHeight) : limits.maxHeight
+  const maxBitrate = small ? Math.min(SMALL_TILE.maxBitrate, limits.maxBitrate) : limits.maxBitrate
+  const maxFramerate = small ? 15 : 30
+  // Зритель не видит картинку (вкладка скрыта, ушёл в текстовый канал) — для него не кодируем и не шлём вовсе
+  const active = level !== 'off'
   const { width = 0, height = 0 } = track.getSettings()
   const scaleResolutionDownBy = Math.max(1, height / maxHeight, width / ((maxHeight * 16) / 9))
   // Чего держаться, когда сил не хватает: «плавно» — кадров, «чётко» — разрешения (а не как решит браузер)
@@ -463,8 +490,15 @@ async function tuneScreenSender(sender: RTCRtpSender, { maxHeight, maxBitrate }:
     const params = sender.getParameters()
     if (!params.encodings?.length) return // ещё не договорились — настроим, когда соединение встанет
     const [first] = params.encodings
-    if (first.scaleResolutionDownBy === scaleResolutionDownBy && first.maxBitrate === maxBitrate && first.maxFramerate === 30 && params.degradationPreference === degradationPreference) return
-    params.encodings[0] = { ...first, scaleResolutionDownBy, maxBitrate, maxFramerate: 30 }
+    if (
+      (first.active ?? true) === active &&
+      first.scaleResolutionDownBy === scaleResolutionDownBy &&
+      first.maxBitrate === maxBitrate &&
+      first.maxFramerate === maxFramerate &&
+      params.degradationPreference === degradationPreference
+    )
+      return
+    params.encodings[0] = { ...first, active, scaleResolutionDownBy, maxBitrate, maxFramerate }
     params.degradationPreference = degradationPreference
     await sender.setParameters(params)
   } catch {
@@ -616,6 +650,8 @@ function closePeer(userId: string) {
   dropRemoteAudio(peer.voice)
   dropRemoteAudio(peer.screenAudio)
   for (const key of [...lastBytes.keys()]) if (key.startsWith(`${userId}:`)) lastBytes.delete(key)
+  watchers.delete(userId)
+  watchSent.delete(userId)
   setPeerState(userId, null)
   set((s) => {
     const speaking = { ...s.speaking }
@@ -623,6 +659,66 @@ function closePeer(userId: string) {
     return { speaking }
   })
 }
+
+// ============ «смотрят ли меня»: зритель сообщает, как видит мою демонстрацию ============
+
+/**
+ * Плитка чужой демонстрации на сцене: появилась или поменяла размер (level) либо пропала (null — другая
+ * раскладка, ушли в текстовый канал). Пропажу сообщаем с задержкой: при смене раскладки плитка тут же
+ * появится снова, да и человек, который только начал показывать, не должен получить «не смотрю» раньше,
+ * чем плитка успеет нарисоваться
+ */
+export function setWatchTile(userId: string, level: Exclude<WatchLevel, 'off'> | null) {
+  if (level) watchTiles.set(userId, level)
+  else watchTiles.delete(userId)
+  scheduleWatch(level ? 0 : 300)
+}
+
+function scheduleWatch(delay = 0) {
+  const due = performance.now() + delay
+  if (watchTimer && watchDue <= due) return
+  window.clearTimeout(watchTimer)
+  watchDue = due
+  watchTimer = window.setTimeout(() => {
+    watchTimer = 0
+    syncWatch()
+  }, delay)
+}
+
+/** Каждому, кто показывает экран, — как я его вижу; только если это изменилось */
+function syncWatch() {
+  const { roomId, rooms, status } = get()
+  if (!roomId || status !== 'connected') return
+  for (const peer of peers.values()) {
+    if (!rooms[roomId]?.find((m) => m.userId === peer.userId)?.screen) continue
+    const level: WatchLevel = pageHidden ? 'off' : (watchTiles.get(peer.userId) ?? 'off')
+    if (watchSent.get(peer.userId) === level) continue
+    watchSent.set(peer.userId, level)
+    socket?.emit('voice:watch', { to: peer.userId, level })
+  }
+}
+
+/** Зритель сообщил, как видит мой экран, — перенастраиваем кодировщики (его и остальных: делёжка полосы) */
+function onWatch({ from, level }: { from: string; level: WatchLevel }) {
+  if (level !== 'full' && level !== 'small' && level !== 'off') return
+  if (watchers.get(from) === level) return
+  watchers.set(from, level)
+  tuneScreenSenders()
+}
+
+// Вкладку спрятали дольше чем на пару секунд — чужие демонстрации нам не нужны; вернулись — снова нужны
+document.addEventListener('visibilitychange', () => {
+  window.clearTimeout(hiddenTimer)
+  if (document.hidden) {
+    hiddenTimer = window.setTimeout(() => {
+      pageHidden = true
+      scheduleWatch()
+    }, 2000)
+  } else {
+    pageHidden = false
+    scheduleWatch()
+  }
+})
 
 // ============ периодические проверки: кто говорит, пинг, гудки ============
 
@@ -793,6 +889,7 @@ function sendJoin(roomId: string, seq: number, again = false) {
       if (localScreen) sendState({ screen: true, screenStream: localScreen.id })
       if (!again) tone('join')
       startLoops()
+      scheduleWatch()
     },
   )
 }
@@ -806,6 +903,8 @@ function teardown() {
   get().localScreen?.getTracks().forEach((t) => t.stop())
   releaseMic()
   lastBytes.clear()
+  watchers.clear()
+  watchSent.clear()
   set({ ...IDLE })
 }
 
@@ -1168,9 +1267,12 @@ export function attachVoice(s: Socket) {
     }
     const known = new Set([meId(), ...peers.keys()])
     if (get().status === 'connected' && members.some((m) => !known.has(m.userId))) tone('join-other')
+    // кто-то включил экран, а сцены с его плиткой у нас нет (текстовый канал) — скажем ему не кодировать для нас
+    scheduleWatch(300)
   })
 
   s.on('voice:signal', onSignal)
+  s.on('voice:watch', onWatch)
 
   s.on('voice:kicked', ({ reason }: { reason: string }) => {
     const wasIn = get().roomId

@@ -5,7 +5,7 @@ import { plural } from '../../lib/format'
 import { can, guildOfChannel } from '../../lib/perms'
 import { useIsMobile, useLongPress } from '../../lib/mobile'
 import { useChat } from '../../lib/store'
-import { clearWatch, joinVoice, toggleCamera, useVoice } from '../../lib/voice'
+import { clearWatch, joinVoice, setWatchTile, toggleCamera, useVoice } from '../../lib/voice'
 import { useVoiceMenu, voiceMenu } from '../../lib/voiceMenu'
 import { Avatar } from '../Avatar'
 import { VoiceControls } from './VoiceControls'
@@ -298,6 +298,27 @@ function Tile({ member, roomId, focused, onToggleFocus, onUnfocus, onFullscreen,
     onFullscreenDone?.()
     void tileRef.current?.requestFullscreen?.().catch(() => {})
   }, [wantFullscreen, onFullscreenDone])
+
+  // Чужая демонстрация: сообщаем человеку, какого размера его плитка у нас (в полоске хватит 360p, крупно — всё),
+  // а когда плитка пропадает (другая раскладка, ушли в текстовый канал) — что картинка нам сейчас не нужна
+  const userId = member.userId
+  useEffect(() => {
+    const el = tileRef.current
+    if (isMe || !sharing || !el) return
+    let level: 'full' | 'small' | null = null
+    const report = () => {
+      // в пикселях экрана: на ретине плитка 200px показывает 400 строк
+      const next = el.clientHeight * (window.devicePixelRatio || 1) < 400 ? 'small' : 'full'
+      if (next !== level) setWatchTile(userId, (level = next))
+    }
+    report()
+    const ro = new ResizeObserver(report)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      setWatchTile(userId, null)
+    }
+  }, [isMe, sharing, userId])
 
   // Правый клик и долгое нажатие пальцем — меню человека (громкость голоса и экрана, профиль, модерация)
   const openMenu = (x: number, y: number) => voiceMenu.open(member.userId, roomId, { kind: 'point', x, y })
