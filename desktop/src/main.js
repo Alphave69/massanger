@@ -285,6 +285,10 @@ function setupSite() {
       e.preventDefault()
       if (wc.isDevToolsOpened()) wc.closeDevTools()
       else wc.openDevTools({ mode: 'detach' })
+    } else if (ctrl && input.shift && input.code === 'KeyM') {
+      // Ctrl+Shift+M — снимок памяти и процессора по процессам (в консоль и в metrics.log)
+      e.preventDefault()
+      logMetrics('клавиши')
     }
   })
 
@@ -433,6 +437,7 @@ function refreshTrayMenu() {
         },
       },
       { type: 'separator' },
+      { label: 'Диагностика памяти', click: () => logMetrics('трей') },
       { label: `Версия ${app.getVersion()}`, enabled: false },
       {
         label: 'Выйти',
@@ -443,6 +448,42 @@ function refreshTrayMenu() {
       },
     ]),
   )
+}
+
+// ============ диагностика: память и процессор по процессам ============
+
+const metricsPath = () => path.join(app.getPath('userData'), 'metrics.log')
+
+/**
+ * Снимок app.getAppMetrics(): тип процесса, pid, рабочий набор памяти и процессор — в консоль и в metrics.log
+ * (папка данных приложения). Вызывать несколько раз за долгую демонстрацию: по строкам видно, растёт ли память
+ * (утечка) или держится (просто тяжёлая работа). Открывается из меню трея («Диагностика памяти») и по Ctrl+Shift+M
+ */
+function logMetrics(from) {
+  let lines
+  try {
+    const mb = (kb) => `${Math.round((kb || 0) / 1024)} МБ`
+    const sys = process.getSystemMemoryInfo()
+    lines = [
+      `[${new Date().toISOString()}] метрики (${from}) · версия ${app.getVersion()} · Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · свободно в системе ${mb(sys.free)} из ${mb(sys.total)}`,
+      ...app.getAppMetrics().map((m) => {
+        const name = m.name ? ` ${m.name}` : ''
+        const mem = m.memory || {}
+        const cpu = m.cpu ? m.cpu.percentCPUUsage.toFixed(1) : '?'
+        return `  ${m.type.padEnd(12)}${name} pid=${m.pid} память=${mb(mem.workingSetSize)} (пик ${mb(mem.peakWorkingSetSize)}) процессор=${cpu}%`
+      }),
+    ]
+  } catch (err) {
+    lines = [`[${new Date().toISOString()}] метрики не снялись: ${err?.message || err}`]
+  }
+  const text = lines.join('\n')
+  console.log(text)
+  try {
+    fs.mkdirSync(path.dirname(metricsPath()), { recursive: true })
+    fs.appendFileSync(metricsPath(), `${text}\n`)
+  } catch {
+    // записать не вышло — хотя бы в консоли есть
+  }
 }
 
 // ============ обновления: сами качаются с нашего сервера (/download), ставятся по кнопке «Обновить» ============
@@ -528,7 +569,8 @@ function setupPermissions() {
     try {
       const choice = await pickSource()
       if (!choice) return reply(null)
-      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] })
+      // превью уже показала карточка выбора — здесь снимки всех окон не нужны (это заметная работа на каждый запуск)
+      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } })
       const source = sources.find((x) => x.id === choice.id)
       if (!source) return reply(null)
       reply(choice.audio && process.platform === 'win32' ? { video: source, audio: 'loopback' } : { video: source })

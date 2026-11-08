@@ -235,7 +235,8 @@ class NuntiusGate extends AudioWorkletProcessor {
       }
       if (c === output.length - 1) this.gain = g
     }
-    if (++this.blocks % 8 === 0) this.port.postMessage({ level: this.peak, open })
+    // уровень и «открыто ли» — раз в 24 блока (~16 раз в секунду): индикатору хватает, а главный поток не дёргаем
+    if (++this.blocks % 24 === 0) this.port.postMessage({ level: this.peak, open })
     return true
   }
 }
