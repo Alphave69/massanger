@@ -457,12 +457,15 @@ async function tuneScreenSender(sender: RTCRtpSender, { maxHeight, maxBitrate }:
   if (track?.kind !== 'video') return
   const { width = 0, height = 0 } = track.getSettings()
   const scaleResolutionDownBy = Math.max(1, height / maxHeight, width / ((maxHeight * 16) / 9))
+  // Чего держаться, когда сил не хватает: «плавно» — кадров, «чётко» — разрешения (а не как решит браузер)
+  const degradationPreference: RTCDegradationPreference = useSettings.getState().screenMode === 'sharp' ? 'maintain-resolution' : 'maintain-framerate'
   try {
     const params = sender.getParameters()
     if (!params.encodings?.length) return // ещё не договорились — настроим, когда соединение встанет
     const [first] = params.encodings
-    if (first.scaleResolutionDownBy === scaleResolutionDownBy && first.maxBitrate === maxBitrate && first.maxFramerate === 30) return
+    if (first.scaleResolutionDownBy === scaleResolutionDownBy && first.maxBitrate === maxBitrate && first.maxFramerate === 30 && params.degradationPreference === degradationPreference) return
     params.encodings[0] = { ...first, scaleResolutionDownBy, maxBitrate, maxFramerate: 30 }
+    params.degradationPreference = degradationPreference
     await sender.setParameters(params)
   } catch {
     // соединение закрылось или занято договорённостью — настроим при следующей
@@ -580,15 +583,23 @@ function onRemoteTrack(peer: Peer, e: RTCTrackEvent) {
   }
   set((s) => ({ remoteStreams: { ...s.remoteStreams, [stream.id]: stream } }))
   const forget = () => {
+    // Под этим id уже новый поток (собеседник перезашёл — id у его демонстрации тот же) или его забыли раньше — не трогаем
+    if (get().remoteStreams[stream.id] !== stream) return
     if (stream.getVideoTracks().some((t) => t.readyState === 'live')) return
-    set((s) => {
-      const remoteStreams = { ...s.remoteStreams }
-      delete remoteStreams[stream.id]
-      return { remoteStreams }
-    })
+    forgetStream(stream.id)
   }
-  e.track.addEventListener('ended', forget)
+  e.track.addEventListener('ended', forget, { once: true })
   stream.addEventListener('removetrack', forget)
+}
+
+/** Убрать чужой поток из плиток (если он там есть) */
+function forgetStream(id: string) {
+  if (!get().remoteStreams[id]) return
+  set((s) => {
+    const remoteStreams = { ...s.remoteStreams }
+    delete remoteStreams[id]
+    return { remoteStreams }
+  })
 }
 
 function closePeer(userId: string) {
@@ -604,6 +615,7 @@ function closePeer(userId: string) {
   tuneScreenSenders() // зрителей меньше — остальным можно почётче
   dropRemoteAudio(peer.voice)
   dropRemoteAudio(peer.screenAudio)
+  for (const key of [...lastBytes.keys()]) if (key.startsWith(`${userId}:`)) lastBytes.delete(key)
   setPeerState(userId, null)
   set((s) => {
     const speaking = { ...s.speaking }
@@ -793,6 +805,7 @@ function teardown() {
   get().localCamera?.getTracks().forEach((t) => t.stop())
   get().localScreen?.getTracks().forEach((t) => t.stop())
   releaseMic()
+  lastBytes.clear()
   set({ ...IDLE })
 }
 
@@ -1111,6 +1124,7 @@ export function attachVoice(s: Socket) {
 
   s.on('voice:room', ({ roomId, members }: { roomId: string; members: VoiceMember[] }) => {
     const wasMuted = selfServerMuted()
+    const before = get().rooms[roomId]
     set((st) => {
       const rooms = { ...st.rooms }
       if (members.length) rooms[roomId] = members
@@ -1127,6 +1141,20 @@ export function attachVoice(s: Socket) {
       if (nowMuted && guild && !can(guild, 'SPEAK', roomId)) chat.toast({ title: 'Только слушать', text: 'В этом канале у тебя нет права говорить' })
       else if (nowMuted) chat.toast({ title: 'Тебя заглушили', text: 'Модератор выключил тебе микрофон на сервере' })
       else chat.toast({ title: 'Можно говорить', text: 'Заглушение на сервере снято' })
+    }
+    // Кто выключил экран или камеру — забываем его поток сразу: дорожка после replaceTrack(null) у него не «кончается»,
+    // и без этого мёртвый поток (и звук его демонстрации) жили бы в памяти до конца звонка
+    for (const was of before ?? []) {
+      const now = members.find((m) => m.userId === was.userId)
+      if (was.screenStream && now?.screenStream !== was.screenStream) {
+        forgetStream(was.screenStream)
+        const peer = peers.get(was.userId)
+        if (peer) {
+          dropRemoteAudio(peer.screenAudio)
+          peer.screenAudio = undefined
+        }
+      }
+      if (was.cameraStream && now?.cameraStream !== was.cameraStream) forgetStream(was.cameraStream)
     }
     // Кто ушёл или перезашёл — закрываем старое соединение (новое предложит сам)
     for (const peer of [...peers.values()]) {
@@ -1233,7 +1261,10 @@ useSettings.subscribe((s, prev) => {
     if (get().roomId) void acquireMic()
   }
   if (s.outputDeviceId !== prev.outputDeviceId) void applySink()
-  if (s.screenMode !== prev.screenMode) applyScreenMode(get().localScreen)
+  if (s.screenMode !== prev.screenMode) {
+    applyScreenMode(get().localScreen)
+    tuneScreenSenders()
+  }
   if (s.cameraDeviceId !== prev.cameraDeviceId && get().localCamera) void switchCamera()
   // Переключили «через сервер» посреди звонка — соединения со всеми строим заново (как после обрыва):
   // перезапуск ICE на старом соединении оставлял прямой путь. Экран, камера и микрофон остаются

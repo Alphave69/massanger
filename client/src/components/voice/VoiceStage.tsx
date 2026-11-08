@@ -423,8 +423,13 @@ function VideoView({ stream, rev = 0, mirrored, contain }: { stream: MediaStream
     const el = ref.current
     if (!el) return
     // rev сменился — дорожку в потоке заменили: переподключаем, чтобы видео точно взяло новую
-    if (el.srcObject === stream && rev) el.srcObject = null
-    if (el.srcObject !== stream) el.srcObject = stream
+    el.srcObject = stream
+    void el.play().catch(() => {})
+    // Плитка ушла (другая раскладка, вышли из звонка) — отвязываем поток сразу, а не ждём сборщика мусора
+    return () => {
+      el.pause()
+      el.srcObject = null
+    }
   }, [stream, rev])
   // Звук идёт через WebAudio, у видео он всегда выключен
   return <video ref={ref} className={`tile__video${mirrored ? ' is-mirrored' : ''}${contain ? ' is-contain' : ''}`} autoPlay playsInline muted />
