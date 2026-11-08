@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, MessageCircle, Mic, MicOff, MonitorUp, PhoneOff, Shield, UserMinus, UserRound, Volume2, VolumeX } from 'lucide-react'
+import { Check, MessageCircle, Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Shield, UserMinus, UserRound, Volume2, VolumeX } from 'lucide-react'
 import { openDmWith } from '../../lib/actions'
 import { api, ApiError } from '../../lib/api'
 import { useIsMobile } from '../../lib/mobile'
@@ -9,9 +9,10 @@ import { can, guildOfChannel, outranks } from '../../lib/perms'
 import { uiZoom } from '../../lib/settings'
 import { chat, useChat } from '../../lib/store'
 import { useUi } from '../../lib/ui'
-import { moderateVoice, setScreenVolume, setUserVolume, toggleLocalMute, toggleScreenMute, useVoice } from '../../lib/voice'
+import { moderateVoice, setScreenVolume, setUserVolume, toggleLocalMute, toggleScreen, toggleScreenMute, useVoice } from '../../lib/voice'
 import { useVoiceMenu, voiceMenu, type VoiceMenuState } from '../../lib/voiceMenu'
 import { Avatar } from '../Avatar'
+import { ScreenQualityChips } from './ScreenQuality'
 
 /**
  * Меню участника голоса — правый клик (или долгое нажатие, или «⋯») по плитке звонка и по человеку под каналом.
@@ -58,6 +59,8 @@ function MenuPop({ menu, sheet }: { menu: VoiceMenuState; sheet: boolean }) {
   const screenVolume = useVoice((s) => s.screenVolumes[userId] ?? 100)
   const screenMuted = useVoice((s) => Boolean(s.screenMutes[userId]))
   const isMe = userId === meId
+  // своя демонстрация идёт — в меню своей плитки можно сменить качество на лету и остановить показ
+  const mySharing = useVoice((s) => isMe && Boolean(s.localScreen))
   const name = user?.displayName ?? 'участник'
   // телефон: шторку смахивают вниз, затемнение бледнеет вместе с ней
   useSheetSwipe(popRef, () => voiceMenu.close(), sheet, () => popRef.current?.parentElement?.querySelector<HTMLElement>('.vmenu-backdrop'))
@@ -91,7 +94,7 @@ function MenuPop({ menu, sheet }: { menu: VoiceMenuState; sheet: boolean }) {
       top = below + h > vh - 8 ? a.top / k - h - 6 : below
     }
     setPos({ left: clamp(left, 8, vw - w - 8), top: clamp(top, 8, vh - h - 8) })
-  }, [menu.anchor, sheet, member?.screen, Boolean(guild)])
+  }, [menu.anchor, sheet, member?.screen, mySharing, Boolean(guild)])
 
   // Фокус — на первый пункт (с клавиатуры удобно), на телефоне не нужен
   const placed = pos !== null
@@ -242,6 +245,22 @@ function MenuPop({ menu, sheet }: { menu: VoiceMenuState; sheet: boolean }) {
             () => toggleLocalMute(userId),
             muted ? ' is-checked' : '',
           )}
+        </>
+      )}
+
+      {mySharing && (
+        <>
+          <div className="vmenu__sep" role="separator" />
+          <div className="vmenu__label">
+            <MonitorUp size={12} /> Качество демонстрации
+          </div>
+          <ScreenQualityChips live />
+          <div className="vmenu__list">
+            {item('Остановить демонстрацию', <MonitorOff size={16} />, () => {
+              voiceMenu.close()
+              void toggleScreen()
+            })}
+          </div>
         </>
       )}
 

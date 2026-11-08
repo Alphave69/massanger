@@ -1,6 +1,7 @@
 import { Headphones, HeadphoneOff, Lock, Mic, MicOff, MonitorUp, MonitorOff, PhoneOff, Settings as SettingsIcon, Video, VideoOff } from 'lucide-react'
 import { can, guildOfChannel } from '../../lib/perms'
 import { canShareScreen } from '../../lib/platform'
+import { screenSheet } from '../../lib/screenSheet'
 import { useSettings } from '../../lib/settings'
 import { chat, useChat } from '../../lib/store'
 import { ui } from '../../lib/ui'
@@ -63,11 +64,13 @@ export function VoiceControls({ compact }: { compact?: boolean }) {
       >
         {camera ? <Video size={20} /> : <VideoOff size={20} />}
       </button>
-      {/* Экран — только где браузер умеет его показывать (на телефонах кнопка была бы мёртвой) */}
+      {/* Экран — только где браузер умеет его показывать (на телефонах кнопка была бы мёртвой).
+          Включить — через окошко с качеством (щелчок «Поделиться» в нём и откроет выбор экрана), выключить — сразу */}
       {(screen || canShareScreen()) && (
         <button
           className={`vc__btn${screen ? ' is-on' : ''}`}
-          onClick={() => void toggleScreen()}
+          data-sshare-trigger
+          onClick={(e) => (screen ? void toggleScreen() : screenSheet.toggleAt(e.currentTarget))}
           disabled={!screen && !videoOk}
           data-tip={!screen && !videoOk ? NO_VIDEO : screen ? 'Остановить демонстрацию' : 'Демонстрация экрана'}
           aria-pressed={screen}

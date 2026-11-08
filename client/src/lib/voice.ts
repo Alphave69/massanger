@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Socket } from 'socket.io-client'
-import { useSettings } from './settings'
+import { useSettings, type Settings } from './settings'
 import { chat, useChat } from './store'
 import { desktopNotify, tone, toneLoop } from './fx'
 import { ui } from './ui'
@@ -443,20 +443,45 @@ function createPeer(userId: string, joinedAt: number, initiator: boolean): Peer 
   return peer
 }
 
+/** Потолок высоты картинки по настройке качества («исходное» — без потолка) */
+const QUALITY_HEIGHT: Record<Settings['screenQuality'], number> = { '720': 720, '1080': 1080, source: Infinity }
+
 /**
- * Демонстрация экрана: потолок разрешения и битрейта для каждого зрителя.
+ * Ограничения захвата экрана из настроек: высота (и ширина 16:9 к ней) по качеству, кадры в секунду.
+ * Больше 1080p30 по умолчанию не снимаем: 1440p и 4K в разы дороже кодировать, а смотрят всё равно в окошке
+ */
+function screenConstraints(): MediaTrackConstraints {
+  const { screenQuality, screenFps } = useSettings.getState()
+  const cap = QUALITY_HEIGHT[screenQuality] ?? 1080
+  const video: MediaTrackConstraints = { frameRate: { ideal: screenFps, max: screenFps } }
+  if (Number.isFinite(cap)) {
+    video.height = { max: cap }
+    video.width = { max: Math.round((cap * 16) / 9) }
+  }
+  return video
+}
+
+/**
+ * Демонстрация экрана: потолок разрешения, кадров и битрейта для каждого зрителя.
  * Связь «каждый с каждым» — экран кодируется отдельно для каждого, а Chromium при нехватке сил
  * держит резкость и роняет кадры: без потолка у 3–5 зрителей выходило 1–2 кадра в секунду.
- * 1–2 зрителя — до 1080p, больше — до 720p; общий исходящий поток ~6 Мбит/с делим на всех
+ * Потолок — из настройки качества; при 3+ зрителях не выше 720p. Битрейт — по разрешению и кадрам
+ * (720p15 ≈ 1 Мбит/с, 1080p30 — 2,5, 1080p60 — 4), общий исходящий поток ~6 Мбит/с делим на зрителей
  */
 function screenLimits() {
+  const { screenQuality, screenFps } = useSettings.getState()
   // Кто спрятал вкладку или ушёл в текстовый канал, кадров не получает — на него полосу не делим
   let viewers = 0
   for (const peer of peers.values()) if (watchers.get(peer.userId) !== 'off') viewers++
   viewers = Math.max(1, viewers)
+  const cap = QUALITY_HEIGHT[screenQuality] ?? 1080
+  const maxHeight = viewers >= 3 ? Math.min(cap, 720) : cap
+  const base = maxHeight <= 720 ? 1_500_000 : maxHeight <= 1080 ? 2_500_000 : 4_000_000
+  const byFps = screenFps >= 60 ? 1.6 : screenFps <= 15 ? 0.7 : 1
   return {
-    maxHeight: viewers >= 3 ? 720 : 1080,
-    maxBitrate: Math.max(800_000, Math.min(2_500_000, Math.floor(6_000_000 / viewers))),
+    maxHeight,
+    maxBitrate: Math.max(600_000, Math.min(Math.round(base * byFps), Math.floor(6_000_000 / viewers))),
+    maxFramerate: screenFps,
   }
 }
 
@@ -479,7 +504,7 @@ async function tuneScreenSender(sender: RTCRtpSender, level: WatchLevel, limits:
   const small = level === 'small'
   const maxHeight = small ? Math.min(SMALL_TILE.maxHeight, limits.maxHeight) : limits.maxHeight
   const maxBitrate = small ? Math.min(SMALL_TILE.maxBitrate, limits.maxBitrate) : limits.maxBitrate
-  const maxFramerate = small ? 15 : 30
+  const maxFramerate = small ? Math.min(15, limits.maxFramerate) : limits.maxFramerate
   // Зритель не видит картинку (вкладка скрыта, ушёл в текстовый канал) — для него не кодируем и не шлём вовсе
   const active = level !== 'off'
   const { width = 0, height = 0 } = track.getSettings()
@@ -1076,9 +1101,8 @@ export async function toggleScreen() {
   const asked = performance.now()
   try {
     // Звук системы — без звука самого Nuntius: иначе собеседники услышали бы себя с задержкой
-    // Больше 1080p30 не снимаем: 1440p и 4K в разы дороже кодировать, а смотрят всё равно в окошке
     const options = {
-      video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 30, max: 30 } },
+      video: screenConstraints(),
       audio: { restrictOwnAudio: true, suppressLocalAudioPlayback: false },
       systemAudio: 'include',
     } as DisplayMediaStreamOptions
@@ -1116,6 +1140,16 @@ export async function toggleScreen() {
 function applyScreenMode(stream: MediaStream | null) {
   const track = stream?.getVideoTracks()[0]
   if (track) track.contentHint = useSettings.getState().screenMode === 'sharp' ? 'detail' : 'motion'
+}
+
+/**
+ * Сменили качество или кадры посреди демонстрации — захват перестраивается на лету, потолки у зрителей тоже.
+ * Вниз (меньше, реже) браузер умеет сразу; вверх источник не вырастет — выше, чем открыли, станет при следующем запуске
+ */
+async function applyScreenQuality() {
+  const track = get().localScreen?.getVideoTracks()[0]
+  if (track) await track.applyConstraints(screenConstraints()).catch(() => {})
+  tuneScreenSenders()
 }
 
 /** Модерация голоса на сервере: заглушить / снять заглушение / отключить человека (нужны права в канале) */
@@ -1367,6 +1401,7 @@ useSettings.subscribe((s, prev) => {
     applyScreenMode(get().localScreen)
     tuneScreenSenders()
   }
+  if (s.screenQuality !== prev.screenQuality || s.screenFps !== prev.screenFps) void applyScreenQuality()
   if (s.cameraDeviceId !== prev.cameraDeviceId && get().localCamera) void switchCamera()
   // Переключили «через сервер» посреди звонка — соединения со всеми строим заново (как после обрыва):
   // перезапуск ICE на старом соединении оставлял прямой путь. Экран, камера и микрофон остаются
