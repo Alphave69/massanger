@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import type { Socket } from 'socket.io-client'
-import { useSettings } from './settings'
+import { useSettings, type Settings } from './settings'
 import { chat, useChat } from './store'
-import { desktopNotify, tone, toneLoop } from './fx'
+import { desktopNotify, pauseGlow, tone, toneLoop } from './fx'
 import { ui } from './ui'
 import { can, guildOfChannel } from './perms'
 import { isDesktopApp } from './platform'
@@ -36,6 +36,8 @@ interface VoiceState {
   remoteStreams: Record<string, MediaStream>
   localCamera: MediaStream | null
   localScreen: MediaStream | null
+  /** Лёгкая копия своей демонстрации (до 360p, 5 к/с) — для своей плитки, чтобы не рисовать полный захват */
+  localPreview: MediaStream | null
   /** Входящие звонки */
   incoming: { roomId: string; from: string }[]
   /** Звоним и ждём ответа (в личке/группе, пока никто не пришёл) */
@@ -62,7 +64,16 @@ export interface VideoStat {
   width: number
   height: number
   kbps: number
+  /** Кодек (H264, VP8, VP9, AV1) — чем на самом деле договорились */
+  codec?: string
+  /** Аппаратный ли кодировщик/декодер (null — браузер не сказал) */
+  hardware?: boolean | null
+  /** Как браузер называет кодировщик/декодер (libvpx, OpenH264, ExternalEncoder…) — для отладки */
+  impl?: string
 }
+
+/** Как зритель видит мою демонстрацию: крупно, маленькой плиткой (полоска) или никак (вкладка скрыта, ушёл в текстовый канал) */
+export type WatchLevel = 'full' | 'small' | 'off'
 
 export interface PeerLink {
   /** direct — напрямую; relay-* — через наш сервер (TURN): по UDP или по TCP (хуже всего для видео) */
@@ -94,6 +105,7 @@ const IDLE: Omit<VoiceState, 'rooms' | 'incoming' | keyof SavedVolumes | 'camera
   remoteStreams: {},
   localCamera: null,
   localScreen: null,
+  localPreview: null,
   calling: null,
   noMic: false,
   ping: null,
@@ -152,6 +164,16 @@ function rtcConfig(): RTCConfiguration {
   return { iceServers, iceTransportPolicy: useSettings.getState().forceRelay && hasTurn ? 'relay' : 'all' }
 }
 const peers = new Map<string, Peer>()
+/** Как меня смотрит каждый зритель (он сам сообщает по voice:watch); нет записи — считаем, что крупно */
+const watchers = new Map<string, WatchLevel>()
+/** Что я уже сообщил каждому про его демонстрацию — одно и то же не шлём */
+const watchSent = new Map<string, WatchLevel>()
+/** Плитки чужих демонстраций, которые сейчас на сцене, и их размер */
+const watchTiles = new Map<string, Exclude<WatchLevel, 'off'>>()
+let pageHidden = typeof document !== 'undefined' && document.hidden
+let hiddenTimer = 0
+let watchTimer = 0
+let watchDue = 0
 let timers: number[] = []
 let stopRingback: (() => void) | null = null
 let stopRingtone: (() => void) | null = null
@@ -213,7 +235,8 @@ class NuntiusGate extends AudioWorkletProcessor {
       }
       if (c === output.length - 1) this.gain = g
     }
-    if (++this.blocks % 8 === 0) this.port.postMessage({ level: this.peak, open })
+    // уровень и «открыто ли» — раз в 24 блока (~16 раз в секунду): индикатору хватает, а главный поток не дёргаем
+    if (++this.blocks % 24 === 0) this.port.postMessage({ level: this.peak, open })
     return true
   }
 }
@@ -426,43 +449,92 @@ function createPeer(userId: string, joinedAt: number, initiator: boolean): Peer 
   pc.onsignalingstatechange = () => pc.signalingState === 'stable' && tunePeerScreen(peer)
   if (initiator) addLocalTracks(peer)
   tuneScreenSenders() // зрителей стало больше — всем потолок пониже
+  scheduleWatch() // новому (или перезашедшему) собеседнику — заново, как я смотрю его экран
   return peer
 }
 
+/** Потолок высоты картинки по настройке качества («исходное» — без потолка) */
+const QUALITY_HEIGHT: Record<Settings['screenQuality'], number> = { '720': 720, '1080': 1080, source: Infinity }
+
 /**
- * Демонстрация экрана: потолок разрешения и битрейта для каждого зрителя.
+ * Ограничения захвата экрана из настроек: высота (и ширина 16:9 к ней) по качеству, кадры в секунду.
+ * Больше 1080p30 по умолчанию не снимаем: 1440p и 4K в разы дороже кодировать, а смотрят всё равно в окошке
+ */
+function screenConstraints(): MediaTrackConstraints {
+  const { screenQuality, screenFps } = useSettings.getState()
+  const cap = QUALITY_HEIGHT[screenQuality] ?? 1080
+  const video: MediaTrackConstraints = { frameRate: { ideal: screenFps, max: screenFps } }
+  if (Number.isFinite(cap)) {
+    video.height = { max: cap }
+    video.width = { max: Math.round((cap * 16) / 9) }
+  }
+  return video
+}
+
+/**
+ * Демонстрация экрана: потолок разрешения, кадров и битрейта для каждого зрителя.
  * Связь «каждый с каждым» — экран кодируется отдельно для каждого, а Chromium при нехватке сил
  * держит резкость и роняет кадры: без потолка у 3–5 зрителей выходило 1–2 кадра в секунду.
- * 1–2 зрителя — до 1080p, больше — до 720p; общий исходящий поток ~6 Мбит/с делим на всех
+ * Потолок — из настройки качества; при 3+ зрителях не выше 720p. Битрейт — по разрешению и кадрам
+ * (720p15 ≈ 1 Мбит/с, 1080p30 — 2,5, 1080p60 — 4), общий исходящий поток ~6 Мбит/с делим на зрителей
  */
 function screenLimits() {
-  const viewers = Math.max(1, peers.size)
+  const { screenQuality, screenFps } = useSettings.getState()
+  // Кто спрятал вкладку или ушёл в текстовый канал, кадров не получает — на него полосу не делим
+  let viewers = 0
+  for (const peer of peers.values()) if (watchers.get(peer.userId) !== 'off') viewers++
+  viewers = Math.max(1, viewers)
+  const cap = QUALITY_HEIGHT[screenQuality] ?? 1080
+  const maxHeight = viewers >= 3 ? Math.min(cap, 720) : cap
+  const base = maxHeight <= 720 ? 1_500_000 : maxHeight <= 1080 ? 2_500_000 : 4_000_000
+  const byFps = screenFps >= 60 ? 1.6 : screenFps <= 15 ? 0.7 : 1
   return {
-    maxHeight: viewers >= 3 ? 720 : 1080,
-    maxBitrate: Math.max(800_000, Math.min(2_500_000, Math.floor(6_000_000 / viewers))),
+    maxHeight,
+    maxBitrate: Math.max(600_000, Math.min(Math.round(base * byFps), Math.floor(6_000_000 / viewers))),
+    maxFramerate: screenFps,
   }
 }
 
 function tunePeerScreen(peer: Peer) {
   const limits = screenLimits()
-  for (const sender of peer.screenSenders) void tuneScreenSender(sender, limits)
+  const level = watchers.get(peer.userId) ?? 'full'
+  for (const sender of peer.screenSenders) void tuneScreenSender(sender, level, limits)
 }
+
+/** Маленькая плитка у зрителя (полоска под демонстрациями): больше 360p и 15 к/с ему не видно */
+const SMALL_TILE = { maxHeight: 360, maxBitrate: 500_000 }
 
 function tuneScreenSenders() {
   for (const peer of peers.values()) tunePeerScreen(peer)
 }
 
-async function tuneScreenSender(sender: RTCRtpSender, { maxHeight, maxBitrate }: ReturnType<typeof screenLimits>) {
+async function tuneScreenSender(sender: RTCRtpSender, level: WatchLevel, limits: ReturnType<typeof screenLimits>) {
   const track = sender.track
   if (track?.kind !== 'video') return
+  const small = level === 'small'
+  const maxHeight = small ? Math.min(SMALL_TILE.maxHeight, limits.maxHeight) : limits.maxHeight
+  const maxBitrate = small ? Math.min(SMALL_TILE.maxBitrate, limits.maxBitrate) : limits.maxBitrate
+  const maxFramerate = small ? Math.min(15, limits.maxFramerate) : limits.maxFramerate
+  // Зритель не видит картинку (вкладка скрыта, ушёл в текстовый канал) — для него не кодируем и не шлём вовсе
+  const active = level !== 'off'
   const { width = 0, height = 0 } = track.getSettings()
   const scaleResolutionDownBy = Math.max(1, height / maxHeight, width / ((maxHeight * 16) / 9))
+  // Чего держаться, когда сил не хватает: «плавно» — кадров, «чётко» — разрешения (а не как решит браузер)
+  const degradationPreference: RTCDegradationPreference = useSettings.getState().screenMode === 'sharp' ? 'maintain-resolution' : 'maintain-framerate'
   try {
     const params = sender.getParameters()
     if (!params.encodings?.length) return // ещё не договорились — настроим, когда соединение встанет
     const [first] = params.encodings
-    if (first.scaleResolutionDownBy === scaleResolutionDownBy && first.maxBitrate === maxBitrate && first.maxFramerate === 30) return
-    params.encodings[0] = { ...first, scaleResolutionDownBy, maxBitrate, maxFramerate: 30 }
+    if (
+      (first.active ?? true) === active &&
+      first.scaleResolutionDownBy === scaleResolutionDownBy &&
+      first.maxBitrate === maxBitrate &&
+      first.maxFramerate === maxFramerate &&
+      params.degradationPreference === degradationPreference
+    )
+      return
+    params.encodings[0] = { ...first, active, scaleResolutionDownBy, maxBitrate, maxFramerate }
+    params.degradationPreference = degradationPreference
     await sender.setParameters(params)
   } catch {
     // соединение закрылось или занято договорённостью — настроим при следующей
@@ -504,7 +576,40 @@ function addLocalTracks(peer: Peer) {
   for (const track of outgoing.stream.getAudioTracks()) peer.pc.addTrack(track, outgoing.stream)
   const { localCamera, localScreen } = get()
   if (localCamera) for (const t of localCamera.getTracks()) peer.cameraSenders.push(peer.pc.addTrack(t, localCamera))
-  if (localScreen) for (const t of localScreen.getTracks()) peer.screenSenders.push(peer.pc.addTrack(t, localScreen))
+  if (localScreen) addScreenTracks(peer, localScreen)
+}
+
+/** Экран — в соединение: картинка (с предпочтительным кодеком) и звук системы */
+function addScreenTracks(peer: Peer, stream: MediaStream) {
+  for (const t of stream.getTracks()) {
+    const sender = peer.pc.addTrack(t, stream)
+    if (t.kind === 'video') preferScreenCodec(peer.pc, sender)
+    peer.screenSenders.push(sender)
+  }
+}
+
+/**
+ * Порядок кодеков для своего экрана. H.264 на большинстве компьютеров с Windows кодирует видеокарта (Media Foundation),
+ * а VP8 — всегда процессор, причём отдельно для каждого зрителя. В приложении для Windows (или по настройке) ставим
+ * H.264 первым; в браузере по умолчанию ничего не трогаем. Собеседник кодек не умеет — браузеры договорятся о другом сами
+ */
+function preferScreenCodec(pc: RTCPeerConnection, sender: RTCRtpSender) {
+  const want = useSettings.getState().screenCodec
+  const codec = want === 'auto' ? (isDesktopApp() ? 'h264' : null) : want
+  if (!codec) return
+  try {
+    const transceiver = pc.getTransceivers().find((t) => t.sender === sender)
+    const mime = codec === 'h264' ? 'video/h264' : 'video/vp8'
+    const canSend = (RTCRtpSender.getCapabilities?.('video')?.codecs ?? []).some((c) => c.mimeType.toLowerCase() === mime)
+    const recv = RTCRtpReceiver.getCapabilities?.('video')?.codecs ?? []
+    if (!transceiver?.setCodecPreferences || !canSend || !recv.length) return
+    const wanted = (c: RTCRtpCodec) => c.mimeType.toLowerCase() === mime
+    // H.264 с packetization-mode=1 — тот профиль, что умеют аппаратные кодировщики; остальные следом в прежнем порядке
+    const rank = (c: RTCRtpCodec) => (!wanted(c) ? 2 : /packetization-mode=1/.test(c.sdpFmtpLine ?? '') ? 0 : 1)
+    transceiver.setCodecPreferences([...recv].sort((a, b) => rank(a) - rank(b)))
+  } catch {
+    // старый браузер или кодеки не сошлись — остаётся порядок по умолчанию
+  }
 }
 
 async function handleSignal(peer: Peer, data: { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }) {
@@ -580,15 +685,23 @@ function onRemoteTrack(peer: Peer, e: RTCTrackEvent) {
   }
   set((s) => ({ remoteStreams: { ...s.remoteStreams, [stream.id]: stream } }))
   const forget = () => {
+    // Под этим id уже новый поток (собеседник перезашёл — id у его демонстрации тот же) или его забыли раньше — не трогаем
+    if (get().remoteStreams[stream.id] !== stream) return
     if (stream.getVideoTracks().some((t) => t.readyState === 'live')) return
-    set((s) => {
-      const remoteStreams = { ...s.remoteStreams }
-      delete remoteStreams[stream.id]
-      return { remoteStreams }
-    })
+    forgetStream(stream.id)
   }
-  e.track.addEventListener('ended', forget)
+  e.track.addEventListener('ended', forget, { once: true })
   stream.addEventListener('removetrack', forget)
+}
+
+/** Убрать чужой поток из плиток (если он там есть) */
+function forgetStream(id: string) {
+  if (!get().remoteStreams[id]) return
+  set((s) => {
+    const remoteStreams = { ...s.remoteStreams }
+    delete remoteStreams[id]
+    return { remoteStreams }
+  })
 }
 
 function closePeer(userId: string) {
@@ -604,6 +717,9 @@ function closePeer(userId: string) {
   tuneScreenSenders() // зрителей меньше — остальным можно почётче
   dropRemoteAudio(peer.voice)
   dropRemoteAudio(peer.screenAudio)
+  for (const key of [...lastBytes.keys()]) if (key.startsWith(`${userId}:`)) lastBytes.delete(key)
+  watchers.delete(userId)
+  watchSent.delete(userId)
   setPeerState(userId, null)
   set((s) => {
     const speaking = { ...s.speaking }
@@ -611,6 +727,66 @@ function closePeer(userId: string) {
     return { speaking }
   })
 }
+
+// ============ «смотрят ли меня»: зритель сообщает, как видит мою демонстрацию ============
+
+/**
+ * Плитка чужой демонстрации на сцене: появилась или поменяла размер (level) либо пропала (null — другая
+ * раскладка, ушли в текстовый канал). Пропажу сообщаем с задержкой: при смене раскладки плитка тут же
+ * появится снова, да и человек, который только начал показывать, не должен получить «не смотрю» раньше,
+ * чем плитка успеет нарисоваться
+ */
+export function setWatchTile(userId: string, level: Exclude<WatchLevel, 'off'> | null) {
+  if (level) watchTiles.set(userId, level)
+  else watchTiles.delete(userId)
+  scheduleWatch(level ? 0 : 300)
+}
+
+function scheduleWatch(delay = 0) {
+  const due = performance.now() + delay
+  if (watchTimer && watchDue <= due) return
+  window.clearTimeout(watchTimer)
+  watchDue = due
+  watchTimer = window.setTimeout(() => {
+    watchTimer = 0
+    syncWatch()
+  }, delay)
+}
+
+/** Каждому, кто показывает экран, — как я его вижу; только если это изменилось */
+function syncWatch() {
+  const { roomId, rooms, status } = get()
+  if (!roomId || status !== 'connected') return
+  for (const peer of peers.values()) {
+    if (!rooms[roomId]?.find((m) => m.userId === peer.userId)?.screen) continue
+    const level: WatchLevel = pageHidden ? 'off' : (watchTiles.get(peer.userId) ?? 'off')
+    if (watchSent.get(peer.userId) === level) continue
+    watchSent.set(peer.userId, level)
+    socket?.emit('voice:watch', { to: peer.userId, level })
+  }
+}
+
+/** Зритель сообщил, как видит мой экран, — перенастраиваем кодировщики (его и остальных: делёжка полосы) */
+function onWatch({ from, level }: { from: string; level: WatchLevel }) {
+  if (level !== 'full' && level !== 'small' && level !== 'off') return
+  if (watchers.get(from) === level) return
+  watchers.set(from, level)
+  tuneScreenSenders()
+}
+
+// Вкладку спрятали дольше чем на пару секунд — чужие демонстрации нам не нужны; вернулись — снова нужны
+document.addEventListener('visibilitychange', () => {
+  window.clearTimeout(hiddenTimer)
+  if (document.hidden) {
+    hiddenTimer = window.setTimeout(() => {
+      pageHidden = true
+      scheduleWatch()
+    }, 2000)
+  } else {
+    pageHidden = false
+    scheduleWatch()
+  }
+})
 
 // ============ периодические проверки: кто говорит, пинг, гудки ============
 
@@ -649,6 +825,29 @@ function kbpsFor(key: string, bytes: number, ts: number) {
   return prev && ts > prev.ts ? Math.round(((bytes - prev.bytes) * 8) / (ts - prev.ts)) : 0
 }
 
+/**
+ * Кодек и аппаратный ли кодировщик/декодер — из статистики WebRTC. powerEfficientEncoder/Decoder говорит прямо;
+ * нет его — судим по названию реализации (libvpx, OpenH264 — процессор; ExternalEncoder, MediaFoundation — видеокарта)
+ */
+function codecInfo(stats: RTCStatsReport, r: Record<string, unknown>, side: 'encoder' | 'decoder'): Pick<VideoStat, 'codec' | 'hardware' | 'impl'> {
+  const mime = typeof r.codecId === 'string' ? (stats.get(r.codecId) as { mimeType?: string } | undefined)?.mimeType : undefined
+  const codec = mime?.replace(/^video\//i, '').toUpperCase()
+  const power = r[side === 'encoder' ? 'powerEfficientEncoder' : 'powerEfficientDecoder']
+  const impl = r[side === 'encoder' ? 'encoderImplementation' : 'decoderImplementation']
+  const name = typeof impl === 'string' ? impl : undefined
+  const hardware =
+    typeof power === 'boolean'
+      ? power
+      : !name || name === 'unknown'
+        ? null
+        : /libvpx|openh264|libaom|dav1d|ffmpeg|software|fallback/i.test(name)
+          ? false
+          : /external|hardware|mediafoundation|videotoolbox|vaapi|v4l2|nvenc|qsv|d3d|dxva|amf/i.test(name)
+            ? true
+            : null
+  return { codec, hardware, impl: name }
+}
+
 /** Пинг, путь (напрямую или через сервер) и сколько реально идёт видео экрана — раз в пару секунд */
 async function measurePing() {
   const rtts: number[] = []
@@ -673,7 +872,13 @@ async function measurePing() {
           }
         }
         if (r.type === 'inbound-rtp' && r.kind === 'video' && theirScreenTrack && r.trackIdentifier === theirScreenTrack) {
-          link.screenIn = { fps: Math.round(r.framesPerSecond ?? 0), width: r.frameWidth ?? 0, height: r.frameHeight ?? 0, kbps: kbpsFor(`${peer.userId}:${r.id}`, r.bytesReceived ?? 0, r.timestamp) }
+          link.screenIn = {
+            fps: Math.round(r.framesPerSecond ?? 0),
+            width: r.frameWidth ?? 0,
+            height: r.frameHeight ?? 0,
+            kbps: kbpsFor(`${peer.userId}:${r.id}`, r.bytesReceived ?? 0, r.timestamp),
+            ...codecInfo(stats, r, 'decoder'),
+          }
         }
         if (r.type === 'outbound-rtp' && r.kind === 'video' && myScreenTrack && r.mediaSourceId && stats.get(r.mediaSourceId)?.trackIdentifier === myScreenTrack) {
           link.screenOut = {
@@ -682,6 +887,7 @@ async function measurePing() {
             height: r.frameHeight ?? 0,
             kbps: kbpsFor(`${peer.userId}:${r.id}`, r.bytesSent ?? 0, r.timestamp),
             limit: r.qualityLimitationReason ?? 'none',
+            ...codecInfo(stats, r, 'encoder'),
           }
         }
       })
@@ -716,9 +922,10 @@ function updateRingtone() {
   }
 }
 
-useVoice.subscribe(() => {
+useVoice.subscribe((s, prev) => {
   updateCalling()
   updateRingtone()
+  if (s.status !== prev.status) pauseGlow(s.status === 'connected')
 })
 
 // ============ публичные действия ============
@@ -781,6 +988,7 @@ function sendJoin(roomId: string, seq: number, again = false) {
       if (localScreen) sendState({ screen: true, screenStream: localScreen.id })
       if (!again) tone('join')
       startLoops()
+      scheduleWatch()
     },
   )
 }
@@ -792,7 +1000,11 @@ function teardown() {
   for (const userId of [...peers.keys()]) closePeer(userId)
   get().localCamera?.getTracks().forEach((t) => t.stop())
   get().localScreen?.getTracks().forEach((t) => t.stop())
+  get().localPreview?.getTracks().forEach((t) => t.stop())
   releaseMic()
+  lastBytes.clear()
+  watchers.clear()
+  watchSent.clear()
   set({ ...IDLE })
 }
 
@@ -943,14 +1155,15 @@ async function switchCamera() {
 }
 
 export async function toggleScreen() {
-  const { localScreen } = get()
+  const { localScreen, localPreview } = get()
   if (localScreen) {
     localScreen.getTracks().forEach((t) => t.stop())
+    localPreview?.getTracks().forEach((t) => t.stop())
     for (const peer of peers.values()) {
       dropSenders(peer, peer.screenSenders)
       peer.screenSenders = []
     }
-    set({ localScreen: null })
+    set({ localScreen: null, localPreview: null })
     sendState({ screen: false, screenStream: null })
     return
   }
@@ -964,18 +1177,17 @@ export async function toggleScreen() {
   const asked = performance.now()
   try {
     // Звук системы — без звука самого Nuntius: иначе собеседники услышали бы себя с задержкой
-    // Больше 1080p30 не снимаем: 1440p и 4K в разы дороже кодировать, а смотрят всё равно в окошке
     const options = {
-      video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 30, max: 30 } },
+      video: screenConstraints(),
       audio: { restrictOwnAudio: true, suppressLocalAudioPlayback: false },
       systemAudio: 'include',
     } as DisplayMediaStreamOptions
     const stream = await askMedia('screen', () => navigator.mediaDevices.getDisplayMedia(options))
     if (!get().roomId || get().localScreen) return stream.getTracks().forEach((t) => t.stop())
     applyScreenMode(stream)
-    set({ localScreen: stream })
+    set({ localScreen: stream, localPreview: makePreview(stream) })
     sendState({ screen: true, screenStream: stream.id })
-    for (const peer of peers.values()) for (const t of stream.getTracks()) peer.screenSenders.push(peer.pc.addTrack(t, stream))
+    for (const peer of peers.values()) addScreenTracks(peer, stream)
     tuneScreenSenders()
     // «Прекратить доступ» в панели браузера
     stream.getVideoTracks()[0]?.addEventListener('ended', () => get().localScreen === stream && void toggleScreen())
@@ -997,6 +1209,23 @@ export async function toggleScreen() {
 }
 
 /**
+ * Своя плитка показывает не сам захват (рисовать 1080p 30 к/с ради окошка — лишняя работа процессору и видеокарте),
+ * а его лёгкую копию: та же картинка, но не больше 360p и 5 к/с. Копия живёт, пока идёт демонстрация.
+ * Не получилось (старый браузер) — плитка покажет сам захват, как раньше
+ */
+function makePreview(stream: MediaStream): MediaStream | null {
+  const track = stream.getVideoTracks()[0]
+  if (!track) return null
+  try {
+    const clone = track.clone()
+    void clone.applyConstraints({ height: { max: 360 }, frameRate: { max: 5 } }).catch(() => {})
+    return new MediaStream([clone])
+  } catch {
+    return null
+  }
+}
+
+/**
  * «Плавно» (motion): когда интернета или процессора не хватает, браузер снижает разрешение и держит кадры —
  * для игр и видео, и через узкий канал (в том числе через наш сервер) не превращается в слайд-шоу.
  * «Чётко» (detail): держит резкость и роняет кадры — для текста и кода
@@ -1004,6 +1233,16 @@ export async function toggleScreen() {
 function applyScreenMode(stream: MediaStream | null) {
   const track = stream?.getVideoTracks()[0]
   if (track) track.contentHint = useSettings.getState().screenMode === 'sharp' ? 'detail' : 'motion'
+}
+
+/**
+ * Сменили качество или кадры посреди демонстрации — захват перестраивается на лету, потолки у зрителей тоже.
+ * Вниз (меньше, реже) браузер умеет сразу; вверх источник не вырастет — выше, чем открыли, станет при следующем запуске
+ */
+async function applyScreenQuality() {
+  const track = get().localScreen?.getVideoTracks()[0]
+  if (track) await track.applyConstraints(screenConstraints()).catch(() => {})
+  tuneScreenSenders()
 }
 
 /** Модерация голоса на сервере: заглушить / снять заглушение / отключить человека (нужны права в канале) */
@@ -1111,6 +1350,7 @@ export function attachVoice(s: Socket) {
 
   s.on('voice:room', ({ roomId, members }: { roomId: string; members: VoiceMember[] }) => {
     const wasMuted = selfServerMuted()
+    const before = get().rooms[roomId]
     set((st) => {
       const rooms = { ...st.rooms }
       if (members.length) rooms[roomId] = members
@@ -1128,6 +1368,20 @@ export function attachVoice(s: Socket) {
       else if (nowMuted) chat.toast({ title: 'Тебя заглушили', text: 'Модератор выключил тебе микрофон на сервере' })
       else chat.toast({ title: 'Можно говорить', text: 'Заглушение на сервере снято' })
     }
+    // Кто выключил экран или камеру — забываем его поток сразу: дорожка после replaceTrack(null) у него не «кончается»,
+    // и без этого мёртвый поток (и звук его демонстрации) жили бы в памяти до конца звонка
+    for (const was of before ?? []) {
+      const now = members.find((m) => m.userId === was.userId)
+      if (was.screenStream && now?.screenStream !== was.screenStream) {
+        forgetStream(was.screenStream)
+        const peer = peers.get(was.userId)
+        if (peer) {
+          dropRemoteAudio(peer.screenAudio)
+          peer.screenAudio = undefined
+        }
+      }
+      if (was.cameraStream && now?.cameraStream !== was.cameraStream) forgetStream(was.cameraStream)
+    }
     // Кто ушёл или перезашёл — закрываем старое соединение (новое предложит сам)
     for (const peer of [...peers.values()]) {
       const m = members.find((x) => x.userId === peer.userId)
@@ -1140,9 +1394,12 @@ export function attachVoice(s: Socket) {
     }
     const known = new Set([meId(), ...peers.keys()])
     if (get().status === 'connected' && members.some((m) => !known.has(m.userId))) tone('join-other')
+    // кто-то включил экран, а сцены с его плиткой у нас нет (текстовый канал) — скажем ему не кодировать для нас
+    scheduleWatch(300)
   })
 
   s.on('voice:signal', onSignal)
+  s.on('voice:watch', onWatch)
 
   s.on('voice:kicked', ({ reason }: { reason: string }) => {
     const wasIn = get().roomId
@@ -1233,7 +1490,11 @@ useSettings.subscribe((s, prev) => {
     if (get().roomId) void acquireMic()
   }
   if (s.outputDeviceId !== prev.outputDeviceId) void applySink()
-  if (s.screenMode !== prev.screenMode) applyScreenMode(get().localScreen)
+  if (s.screenMode !== prev.screenMode) {
+    applyScreenMode(get().localScreen)
+    tuneScreenSenders()
+  }
+  if (s.screenQuality !== prev.screenQuality || s.screenFps !== prev.screenFps) void applyScreenQuality()
   if (s.cameraDeviceId !== prev.cameraDeviceId && get().localCamera) void switchCamera()
   // Переключили «через сервер» посреди звонка — соединения со всеми строим заново (как после обрыва):
   // перезапуск ICE на старом соединении оставлял прямой путь. Экран, камера и микрофон остаются

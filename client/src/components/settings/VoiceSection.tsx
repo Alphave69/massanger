@@ -5,6 +5,7 @@ import { askMedia, mediaDenied, showMediaHelp } from '../../lib/mediaHelp'
 import { keyLabel, setSetting, useSettings } from '../../lib/settings'
 import { cameraProblem, micProblem, openCamera, openMic } from '../../lib/voice'
 import { Choice, Group, SectionHead, Select, Slider, Toggle } from './controls'
+import { FPS_OPTIONS, Seg } from '../voice/ScreenQuality'
 
 type SinkCapable = { setSinkId?: (id: string) => Promise<void> }
 
@@ -130,6 +131,18 @@ export function VoiceSection() {
       </Group>
 
       <Group title="Демонстрация экрана">
+        <p className="muted">Эти же кнопки есть в окошке перед показом экрана и в меню своей плитки — здесь то, что выбрано по умолчанию.</p>
+        <Choice
+          value={s.screenQuality}
+          onChange={(v) => setSetting('screenQuality', v)}
+          options={[
+            { value: '720', label: '720p', hint: 'Легче всего: меньше нагрузка на процессор и интернет, мелкий текст читается хуже' },
+            { value: '1080', label: '1080p', hint: 'Как обычно: чёткий текст, умеренная нагрузка' },
+            { value: 'source', label: 'Исходное', hint: 'Без уменьшения — для 2K/4K мониторов; тяжело для процессора и интернета, при 3+ зрителях всё равно не выше 720p' },
+          ]}
+        />
+        <Seg label="Кадров в секунду" value={s.screenFps} options={FPS_OPTIONS} onChange={(v) => setSetting('screenFps', v)} />
+        {s.screenFps === 60 && <p className="muted">60 к/с сильно грузит процессор — имеет смысл для игр на мощном компьютере.</p>}
         <Choice
           value={s.screenMode}
           onChange={(v) => setSetting('screenMode', v)}
@@ -138,6 +151,20 @@ export function VoiceSection() {
             { value: 'sharp', label: 'Чётко', hint: 'Для текста и кода: резкость сохраняется, но на слабом интернете кадров будет меньше' },
           ]}
         />
+        <Seg
+          label="Кодек"
+          value={s.screenCodec}
+          options={[
+            { value: 'auto', label: 'Авто' },
+            { value: 'h264', label: 'H.264' },
+            { value: 'vp8', label: 'VP8' },
+          ]}
+          onChange={(v) => setSetting('screenCodec', v)}
+        />
+        <p className="muted">
+          H.264 на большинстве компьютеров с Windows кодирует видеокарта — процессору заметно легче. «Авто»: в приложении для Windows — H.264, в браузере — как решит
+          браузер. Если у собеседника картинка не идёт, попробуй VP8. Действует со следующего запуска демонстрации.
+        </p>
       </Group>
 
       <Group title="Соединение">

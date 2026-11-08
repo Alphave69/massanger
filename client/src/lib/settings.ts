@@ -51,6 +51,12 @@ export interface Settings {
   deafened: boolean
   /** Демонстрация экрана: smooth — держим кадры (игры, видео), sharp — держим резкость (текст, код) */
   screenMode: 'smooth' | 'sharp'
+  /** Потолок разрешения демонстрации: 720p, 1080p или как есть (source — без уменьшения) */
+  screenQuality: '720' | '1080' | 'source'
+  /** Кадров в секунду у демонстрации (60 — сильно грузит процессор) */
+  screenFps: 15 | 30 | 60
+  /** Кодек демонстрации: auto — в приложении для Windows H.264 (его кодирует видеокарта), в браузере как решит браузер */
+  screenCodec: 'auto' | 'h264' | 'vp8'
   /** Голос и видео — только через наш сервер (TURN): когда прямой канал между людьми режут или он узкий */
   forceRelay: boolean
   /** Камера для звонков: '' — системная по умолчанию */
@@ -112,6 +118,9 @@ export const DEFAULT_SETTINGS: Settings = {
   muted: false,
   deafened: false,
   screenMode: 'smooth',
+  screenQuality: '1080',
+  screenFps: 30,
+  screenCodec: 'auto',
   forceRelay: false,
   cameraDeviceId: '',
 

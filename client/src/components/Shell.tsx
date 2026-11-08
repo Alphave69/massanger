@@ -31,6 +31,7 @@ import { BadgeCelebration } from './badges/BadgeCelebration'
 import { MessageMenu } from './chat/MessageMenu'
 import { ForwardModal } from './chat/ForwardModal'
 import { VoiceUserMenu } from './voice/VoiceUserMenu'
+import { ScreenShareSheet } from './voice/ScreenShareSheet'
 import { MediaHelp } from './voice/MediaHelp'
 import { useVoiceMenu, voiceMenu } from '../lib/voiceMenu'
 import { closeMediaHelp, useMediaHelp } from '../lib/mediaHelp'
@@ -306,6 +307,8 @@ export function Shell({ onLogout }: Props) {
     <MessageMenu />
     {/* меню участника голоса (правый клик) и помощь с доступом к микрофону/камере/экрану */}
     <VoiceUserMenu />
+    {/* окошко «как показать экран» (качество, кадры) перед демонстрацией */}
+    <ScreenShareSheet />
     <MediaHelp />
     {/* фото на весь экран */}
     <Lightbox />

@@ -401,6 +401,17 @@ export function createVoice(io: Server, opts: Options) {
       io.to(to.socketId).emit('voice:signal', { from: userId, data })
     })
 
+    // Зритель сообщает тому, кто показывает экран, как он его видит (крупно / мелко / никак) — тот подстраивает кодировщик
+    on(socket, 'voice:watch', (payload: { to?: unknown; level?: unknown }) => {
+      const roomId = userRoom.get(userId)
+      const room = roomId ? rooms.get(roomId) : undefined
+      if (!room || room.get(userId)?.socketId !== socket.id) return
+      const to = typeof payload?.to === 'string' && payload.to !== userId ? room.get(payload.to) : undefined
+      const level = payload?.level
+      if (!to || (level !== 'full' && level !== 'small' && level !== 'off')) return
+      io.to(to.socketId).emit('voice:watch', { from: userId, level })
+    })
+
     on(socket, 'call:decline', (payload: { roomId?: unknown }) => {
       const roomId = typeof payload?.roomId === 'string' ? payload.roomId : ''
       if (!rings.get(roomId)?.waiting.has(userId)) return

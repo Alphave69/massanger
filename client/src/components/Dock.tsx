@@ -5,6 +5,7 @@ import { initials } from '../lib/format'
 import { isInstalledApp } from '../lib/platform'
 import { chat, useChat } from '../lib/store'
 import { ui } from '../lib/ui'
+import { useVoice } from '../lib/voice'
 import { MiniSphere } from './MiniSphere'
 import { navigate } from './landing/route'
 
@@ -25,6 +26,8 @@ export function Dock() {
   const homeBadge = dmUnread + requests
   // пасхалка «Не трогай сферу»: 7 быстрых кликов — сфера взрывается и кружится
   const [burst, setBurst] = useState(0)
+  // в звонке сфера в доке стоит: процессор нужнее голосу и видео
+  const inCall = useVoice((s) => s.status !== 'idle')
 
   return (
     <nav className="dock glow" aria-label="Навигация">
@@ -39,7 +42,7 @@ export function Dock() {
         className="dock__tile--home"
       >
         <span key={burst} className={`dock__sphere${burst ? ' egg-burst' : ''}`}>
-          <MiniSphere size={30} dots={80} />
+          <MiniSphere size={30} dots={80} paused={inCall} />
         </span>
       </DockItem>
 

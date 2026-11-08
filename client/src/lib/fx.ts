@@ -81,6 +81,13 @@ export function desktopNotify(title: string, body: string, onClick?: () => void)
  * Каждому элементу с классом .glow выставляем координаты курсора относительно него.
  * Внутри увеличенного интерфейса (.zoomed) координаты делим на масштаб.
  */
+let glowPaused = false
+
+/** В звонке подсветку за курсором не считаем: чтение размеров каждой панели на каждое движение мыши — лишняя работа рядом с видео */
+export function pauseGlow(on: boolean) {
+  glowPaused = on
+}
+
 export function startGlowTracking() {
   let raf = 0
   let x = -1000
@@ -90,7 +97,7 @@ export function startGlowTracking() {
     raf = 0
     root.style.setProperty('--gx', `${x}px`)
     root.style.setProperty('--gy', `${y}px`)
-    if (!useSettings.getState().cursorGlow) return
+    if (!useSettings.getState().cursorGlow || glowPaused) return
     const zoom = uiZoom()
     for (const el of document.querySelectorAll<HTMLElement>('.glow')) {
       const r = el.getBoundingClientRect()

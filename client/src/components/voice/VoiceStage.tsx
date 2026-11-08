@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Fullscreen, HeadphoneOff, Lock, Maximize2, MicOff, Minimize2, MonitorUp, MoreHorizontal, Phone, Video, VolumeX } from 'lucide-react'
 import type { VoiceMember } from '../../lib/api'
+import type { VideoStat } from '../../lib/voice'
 import { plural } from '../../lib/format'
 import { can, guildOfChannel } from '../../lib/perms'
 import { useIsMobile, useLongPress } from '../../lib/mobile'
 import { useChat } from '../../lib/store'
-import { clearWatch, joinVoice, toggleCamera, useVoice } from '../../lib/voice'
+import { clearWatch, joinVoice, setWatchTile, toggleCamera, useVoice } from '../../lib/voice'
 import { useVoiceMenu, voiceMenu } from '../../lib/voiceMenu'
 import { Avatar } from '../Avatar'
 import { VoiceControls } from './VoiceControls'
@@ -248,6 +249,11 @@ const isControl = (t: EventTarget | null) => t instanceof Element && Boolean(t.c
 
 const PATH_LABEL: Record<string, string> = { direct: 'напрямую', 'relay-udp': 'через сервер', 'relay-tcp': 'через сервер (TCP)' }
 const LIMIT_LABEL: Record<string, string> = { bandwidth: 'не хватает интернета', cpu: 'не хватает процессора' }
+const CODEC_LABEL: Record<string, string> = { H264: 'H.264', VP8: 'VP8', VP9: 'VP9', AV1: 'AV1' }
+
+/** «H.264 · аппаратно» — чем кодируется/декодируется и где: на видеокарте или процессором */
+const codecLabel = (v: VideoStat) =>
+  v.codec ? ` · ${CODEC_LABEL[v.codec] ?? v.codec}${v.hardware === true ? ' · аппаратно' : v.hardware === false ? ' · программно' : ''}` : ''
 
 /**
  * Сколько реально идёт демонстрация: кадры, размер, скорость и путь (напрямую или через наш сервер).
@@ -262,12 +268,12 @@ function ScreenStats({ userId, isMe }: { userId: string; isMe: boolean }) {
       const o = worst.screenOut!
       const relayed = outs.some((l) => l.path?.startsWith('relay'))
       const limit = LIMIT_LABEL[o.limit]
-      return `отдаю ${o.fps} к/с · ${o.height}p · ${(o.kbps / 1000).toFixed(1)} Мбит/с${relayed ? ' · через сервер' : ''}${limit ? ` · ${limit}` : ''}`
+      return `отдаю ${o.fps} к/с · ${o.height}p · ${(o.kbps / 1000).toFixed(1)} Мбит/с${codecLabel(o)}${relayed ? ' · через сервер' : ''}${limit ? ` · ${limit}` : ''}`
     }
     const link = s.links[userId]
     const i = link?.screenIn
     if (!i) return null
-    return `${i.fps} к/с · ${i.height}p · ${(i.kbps / 1000).toFixed(1)} Мбит/с${link.path ? ` · ${PATH_LABEL[link.path]}` : ''}`
+    return `${i.fps} к/с · ${i.height}p · ${(i.kbps / 1000).toFixed(1)} Мбит/с${codecLabel(i)}${link.path ? ` · ${PATH_LABEL[link.path]}` : ''}`
   })
   if (!text) return null
   return <span className="tile__stats">{text}</span>
@@ -279,7 +285,8 @@ function Tile({ member, roomId, focused, onToggleFocus, onUnfocus, onFullscreen,
   const user = useChat((s) => s.users[member.userId])
   const speaking = useVoice((s) => Boolean(s.speaking[member.userId]))
   const sharing = member.screen
-  const screen = useVoice((s) => (!sharing ? null : isMe ? s.localScreen : (s.remoteStreams[member.screenStream ?? ''] ?? null)))
+  // своя демонстрация — лёгкой копией (до 360p, 5 к/с): полный захват в своей плитке — лишняя работа процессору
+  const screen = useVoice((s) => (!sharing ? null : isMe ? (s.localPreview ?? s.localScreen) : (s.remoteStreams[member.screenStream ?? ''] ?? null)))
   const camera = useVoice((s) => (!member.video ? null : isMe ? s.localCamera : (s.remoteStreams[member.cameraStream ?? ''] ?? null)))
   // своя камера, переключённая на лету (та же MediaStream с новой дорожкой), — видео надо перезапустить
   const rev = useVoice((s) => (isMe ? s.cameraRev : 0))
@@ -298,6 +305,29 @@ function Tile({ member, roomId, focused, onToggleFocus, onUnfocus, onFullscreen,
     onFullscreenDone?.()
     void tileRef.current?.requestFullscreen?.().catch(() => {})
   }, [wantFullscreen, onFullscreenDone])
+
+  // Чужая демонстрация: сообщаем человеку, какого размера его плитка у нас (в полоске хватит 360p, крупно — всё),
+  // а когда плитка пропадает (другая раскладка, ушли в текстовый канал) — что картинка нам сейчас не нужна
+  const userId = member.userId
+  useEffect(() => {
+    const el = tileRef.current
+    if (isMe || !sharing || !el) return
+    let level: 'full' | 'small' | null = null
+    const report = () => {
+      // В пикселях экрана (на ретине плитка 150px показывает 300 строк). Полоска (110px) и мелкая сетка — «мелко»,
+      // одиночная плитка даже в окне 1280×800 (~320px) — «крупно». С запасом в обе стороны, чтобы не дёргаться на границе
+      const px = el.clientHeight * (window.devicePixelRatio || 1)
+      const next = px < (level === 'small' ? 330 : 290) ? 'small' : 'full'
+      if (next !== level) setWatchTile(userId, (level = next))
+    }
+    report()
+    const ro = new ResizeObserver(report)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      setWatchTile(userId, null)
+    }
+  }, [isMe, sharing, userId])
 
   // Правый клик и долгое нажатие пальцем — меню человека (громкость голоса и экрана, профиль, модерация)
   const openMenu = (x: number, y: number) => voiceMenu.open(member.userId, roomId, { kind: 'point', x, y })
@@ -347,8 +377,8 @@ function Tile({ member, roomId, focused, onToggleFocus, onUnfocus, onFullscreen,
           {sharing && <span className="tile__wait">Ждём картинку…</span>}
         </div>
       )}
-      {/* показывает экран и включил камеру — камера окошком в углу */}
-      {sharing && camera && (
+      {/* показывает экран и включил камеру — камера окошком в углу (у себя её не рисуем: экономим процессор, кнопка камеры и так горит) */}
+      {sharing && camera && !isMe && (
         <div className="tile__pip">
           <VideoView stream={camera} rev={rev} mirrored={isMe} contain={false} />
         </div>
@@ -423,8 +453,13 @@ function VideoView({ stream, rev = 0, mirrored, contain }: { stream: MediaStream
     const el = ref.current
     if (!el) return
     // rev сменился — дорожку в потоке заменили: переподключаем, чтобы видео точно взяло новую
-    if (el.srcObject === stream && rev) el.srcObject = null
-    if (el.srcObject !== stream) el.srcObject = stream
+    el.srcObject = stream
+    void el.play().catch(() => {})
+    // Плитка ушла (другая раскладка, вышли из звонка) — отвязываем поток сразу, а не ждём сборщика мусора
+    return () => {
+      el.pause()
+      el.srcObject = null
+    }
   }, [stream, rev])
   // Звук идёт через WebAudio, у видео он всегда выключен
   return <video ref={ref} className={`tile__video${mirrored ? ' is-mirrored' : ''}${contain ? ' is-contain' : ''}`} autoPlay playsInline muted />

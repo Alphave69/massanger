@@ -1,6 +1,7 @@
 import { MonitorUp, PhoneOff, Video } from 'lucide-react'
 import { canShareScreen } from '../../lib/platform'
 import { describeRoom, openRoom } from '../../lib/rooms'
+import { screenSheet } from '../../lib/screenSheet'
 import { useChat } from '../../lib/store'
 import { leaveVoice, toggleCamera, toggleScreen, useVoice } from '../../lib/voice'
 
@@ -53,7 +54,7 @@ export function VoicePanel() {
           <Video size={16} /> Камера
         </button>
         {canShare && (
-          <button className={`voice-panel__btn${screen ? ' is-on' : ''}`} onClick={() => void toggleScreen()}>
+          <button className={`voice-panel__btn${screen ? ' is-on' : ''}`} data-sshare-trigger onClick={(e) => (screen ? void toggleScreen() : screenSheet.toggleAt(e.currentTarget))}>
             <MonitorUp size={16} /> Экран
           </button>
         )}
