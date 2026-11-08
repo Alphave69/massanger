@@ -1268,8 +1268,9 @@ html.dl-over-app #root > .splash {
   left: 4px;
   width: calc(50% - 4px);
   border-radius: 10px;
-  background: var(--text);
-    transition: transform 0.45s var(--ease-spring);
+  background: var(--hover-2);
+  border: 1px solid var(--line-2);
+  transition: transform 0.4s var(--ease-spring);
 }
 
 .dl-tabs button {
