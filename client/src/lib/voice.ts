@@ -7,6 +7,7 @@ import { ui } from './ui'
 import { can, guildOfChannel } from './perms'
 import { isDesktopApp } from './platform'
 import { askMedia, mediaDenied, showMediaHelp } from './mediaHelp'
+import { audioContext48k, createDenoise } from './noise'
 
 /**
  * Голосовой движок.
@@ -15,11 +16,13 @@ import { askMedia, mediaDenied, showMediaHelp } from './mediaHelp'
  * служебные сообщения. Чтобы два человека не «столкнулись», договариваясь об одном соединении,
  * используем схему perfect negotiation из спецификации WebRTC: один из пары «вежливый» и уступает.
  *
- * Микрофон: mic → громкость → «ворота» (AudioWorklet: порог голоса / нажми-и-говори / mute) → в звонок.
+ * Микрофон: mic → [RNNoise, если выбрано «усиленное» шумоподавление] → громкость → «ворота»
+ * (AudioWorklet: порог голоса / нажми-и-говори / mute) → в звонок.
  * Ворота работают в аудиопотоке, поэтому не тормозят в свёрнутой вкладке (таймеры там замедляются).
  */
 
 import type { VoiceMember } from './api'
+import type { RnnoiseWorkletNode } from '@sapphi-red/web-noise-suppressor'
 export type { VoiceMember }
 
 interface VoiceState {
@@ -148,6 +151,8 @@ let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let inputGain: GainNode | null = null
 let gate: AudioWorkletNode | null = null
+/** RNNoise между микрофоном и громкостью — только в режиме «усиленное» (см. lib/noise.ts) */
+let denoise: RnnoiseWorkletNode | null = null
 let outgoing: MediaStreamAudioDestinationNode | null = null
 let micStream: MediaStream | null = null
 let micSource: MediaStreamAudioSourceNode | null = null
@@ -246,7 +251,7 @@ registerProcessor('nuntius-gate', NuntiusGate)
 async function ensureAudio() {
   if (!ctx) {
     // Собираем всё в локальных переменных: если что-то сломается на полпути, в следующий раз начнём с нуля
-    const c = new AudioContext()
+    const c = audioContext48k()
     try {
       if (!c.audioWorklet) throw new Error('AudioWorklet недоступен (нужен https или localhost)')
       const url = URL.createObjectURL(new Blob([GATE_WORKLET], { type: 'application/javascript' }))
@@ -291,7 +296,7 @@ async function applySink() {
  */
 export async function openMic(onFallback?: (text: string) => void): Promise<MediaStream> {
   const s = useSettings.getState()
-  const audio = { noiseSuppression: s.noiseSuppression, echoCancellation: s.echoCancellation, autoGainControl: s.autoGain }
+  const audio = { noiseSuppression: s.noiseSuppression !== 'off', echoCancellation: s.echoCancellation, autoGainControl: s.autoGain }
   if (s.inputDeviceId) {
     try {
       return await navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: s.inputDeviceId } }, video: false })
@@ -307,20 +312,25 @@ export async function openMic(onFallback?: (text: string) => void): Promise<Medi
 /** Взять микрофон с текущими настройками (при смене устройства/обработки — заново, без переподключения) */
 async function acquireMic(quiet = false) {
   if (!ctx || !inputGain) return
+  // RNNoise грузится параллельно с микрофоном: к моменту, когда тот откроется, обычно уже готов
+  const denoising = useSettings.getState().noiseSuppression === 'strong' ? loadDenoise(ctx, quiet) : Promise.resolve(null)
   try {
     const stream = await askMedia('mic', () =>
       openMic((text) => {
         if (!quiet) chat.toast({ title: 'Микрофон', text })
       }),
     )
+    const dn = await denoising
     if (!get().roomId) {
       stream.getTracks().forEach((t) => t.stop())
+      dn?.destroy()
       return
     }
     releaseMic()
     micStream = stream
     micSource = ctx.createMediaStreamSource(stream)
-    micSource.connect(inputGain)
+    denoise = dn
+    ;(dn ? micSource.connect(dn) : micSource).connect(inputGain)
     // Выдернули гарнитуру — берём микрофон заново (браузер даст тот, что остался)
     stream.getAudioTracks()[0]?.addEventListener('ended', () => {
       if (micStream !== stream || !get().roomId) return
@@ -332,6 +342,7 @@ async function acquireMic(quiet = false) {
       sendState({ muted: useSettings.getState().muted })
     }
   } catch (err) {
+    void denoising.then((dn) => dn?.destroy())
     if (!get().noMic) {
       set({ noMic: true })
       sendState({ muted: true })
@@ -368,8 +379,28 @@ navigator.mediaDevices?.addEventListener?.('devicechange', () => {
 function releaseMic() {
   micSource?.disconnect()
   micSource = null
+  denoise?.disconnect()
+  denoise?.destroy() // освобождает состояние нейросети в аудиопотоке
+  denoise = null
   micStream?.getTracks().forEach((t) => t.stop())
   micStream = null
+}
+
+/** Про неудачную загрузку RNNoise говорим один раз, а не при каждой смене микрофона */
+let denoiseWarned = false
+
+/** Узел RNNoise для «усиленного» режима; не загрузился (нет сети, старый браузер) — null, работает стандартное */
+async function loadDenoise(c: AudioContext, quiet: boolean) {
+  try {
+    return await createDenoise(c)
+  } catch (err) {
+    console.warn('voice: rnnoise failed', err)
+    if (!quiet && !denoiseWarned) {
+      denoiseWarned = true
+      chat.toast({ title: 'Шумоподавление', text: 'Усиленное шумоподавление не загрузилось — работает стандартное' })
+    }
+    return null
+  }
 }
 
 /** Передать «воротам» режим, порог, mute и нажатие клавиши */
@@ -1487,6 +1518,7 @@ useSettings.subscribe((s, prev) => {
     s.echoCancellation !== prev.echoCancellation ||
     s.autoGain !== prev.autoGain
   ) {
+    if (s.noiseSuppression !== prev.noiseSuppression) denoiseWarned = false
     if (get().roomId) void acquireMic()
   }
   if (s.outputDeviceId !== prev.outputDeviceId) void applySink()

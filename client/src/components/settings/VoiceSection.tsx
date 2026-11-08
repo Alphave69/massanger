@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, Keyboard, Mic, Square, Volume2 } from 'lucide-react'
 import { blip } from '../../lib/fx'
 import { askMedia, mediaDenied, showMediaHelp } from '../../lib/mediaHelp'
+import { audioContext48k, createDenoise } from '../../lib/noise'
 import { keyLabel, setSetting, useSettings } from '../../lib/settings'
 import { cameraProblem, micProblem, openCamera, openMic } from '../../lib/voice'
 import { Choice, Group, SectionHead, Select, Slider, Toggle } from './controls'
@@ -176,8 +177,22 @@ export function VoiceSection() {
         />
       </Group>
 
+      <Group title="Шумоподавление">
+        <Choice
+          value={s.noiseSuppression}
+          onChange={(v) => setSetting('noiseSuppression', v)}
+          options={[
+            { value: 'off', label: 'Выключено', hint: 'Голос идёт как есть — для хорошего микрофона в тихой комнате' },
+            { value: 'standard', label: 'Стандартное', hint: 'Встроенное в браузер: убирает ровный гул, вентилятор и шум улицы' },
+            { value: 'strong', label: 'Усиленное', hint: 'Нейросетевое RNNoise: лучше убирает клавиатуру, щелчки и фон, чуть больше нагружает процессор' },
+          ]}
+        />
+        {s.noiseSuppression === 'strong' && (
+          <p className="muted">Модель (≈200 КБ) скачивается при первом включении; не загрузится — работает стандартное. Полоска в проверке микрофона показывает уже очищенный звук.</p>
+        )}
+      </Group>
+
       <Group title="Обработка голоса">
-        <Toggle label="Шумоподавление" hint="Убирает гул, клавиатуру и вентилятор" checked={s.noiseSuppression} onChange={(v) => setSetting('noiseSuppression', v)} />
         <Toggle label="Эхоподавление" hint="Чтобы друзья не слышали себя из твоих колонок" checked={s.echoCancellation} onChange={(v) => setSetting('echoCancellation', v)} />
         <Toggle label="Автоматическая громкость" hint="Выравнивает тихий и громкий голос" checked={s.autoGain} onChange={(v) => setSetting('autoGain', v)} />
       </Group>
@@ -233,17 +248,22 @@ function MicTest({ onError }: { onError: (text: string | null) => void }) {
         stream.getTracks().forEach((t) => t.stop())
         return
       }
-      onError(notes[0] ?? null)
-      setOpened(stream.getAudioTracks()[0]?.label || 'микрофон без названия')
-      ctx = new AudioContext()
+      const label = stream.getAudioTracks()[0]?.label || 'микрофон без названия'
+      setOpened(label)
+      ctx = audioContext48k()
       if (s.outputDeviceId && (ctx as SinkCapable).setSinkId) await (ctx as SinkCapable).setSinkId!(s.outputDeviceId).catch(() => {})
-      // Пока ждали устройство вывода, проверку могли остановить — тогда всё уже закрыто
-      if (cancelled) return
+      // Та же цепочка, что в звонке: полоска показывает голос уже после RNNoise
+      const denoise = s.noiseSuppression === 'strong' ? await createDenoise(ctx).catch(() => null) : null
+      if (denoise) setOpened(`${label} · RNNoise`)
+      else if (s.noiseSuppression === 'strong') notes.push('Усиленное шумоподавление не загрузилось — проверяем со стандартным')
+      onError(notes[0] ?? null)
+      // Пока ждали устройство вывода и модель, проверку могли остановить — тогда всё уже закрыто
+      if (cancelled) return denoise?.destroy()
       const source = ctx.createMediaStreamSource(stream)
       const inGain = ctx.createGain()
       const analyser = ctx.createAnalyser()
       analyser.fftSize = 1024
-      source.connect(inGain).connect(analyser)
+      ;(denoise ? source.connect(denoise) : source).connect(inGain).connect(analyser)
       const outGain = ctx.createGain()
       if (loopback) analyser.connect(outGain).connect(ctx.destination)
 

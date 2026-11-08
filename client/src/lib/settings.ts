@@ -44,7 +44,11 @@ export interface Settings {
   inputMode: 'voice' | 'ptt'
   pttKey: string // KeyboardEvent.code
   sensitivity: number // 0 … 100 — порог голосовой активации
-  noiseSuppression: boolean
+  /**
+   * Шумоподавление микрофона: off — как есть; standard — встроенное в браузер;
+   * strong — нейросеть RNNoise поверх (грузится только когда выбрано, см. lib/noise.ts)
+   */
+  noiseSuppression: 'off' | 'standard' | 'strong'
   echoCancellation: boolean
   autoGain: boolean
   muted: boolean
@@ -112,7 +116,7 @@ export const DEFAULT_SETTINGS: Settings = {
   inputMode: 'voice',
   pttKey: 'KeyV',
   sensitivity: 35,
-  noiseSuppression: true,
+  noiseSuppression: 'standard',
   echoCancellation: true,
   autoGain: true,
   muted: false,
@@ -135,13 +139,22 @@ const KEY = 'nuntius.settings'
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY)
-    const s: Settings = raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS }
+    const s = migrate(raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS })
     // «Ретро-терминал» из лаборатории теперь настоящая тема
     if (s.labRetro) return { ...s, labRetro: false, theme: 'retro' }
     return s
   } catch {
     return { ...DEFAULT_SETTINGS }
   }
+}
+
+/** Сохранённое старыми версиями — к сегодняшнему виду */
+function migrate(s: Settings): Settings {
+  // шумоподавление было галочкой (вкл/выкл), теперь три режима
+  const ns = s.noiseSuppression as unknown
+  if (typeof ns === 'boolean') return { ...s, noiseSuppression: ns ? 'standard' : 'off' }
+  if (ns !== 'off' && ns !== 'standard' && ns !== 'strong') return { ...s, noiseSuppression: DEFAULT_SETTINGS.noiseSuppression }
+  return s
 }
 
 export const useSettings = create<Settings>(load)
@@ -280,7 +293,7 @@ useSettings.subscribe(apply)
 window.addEventListener('storage', (e) => {
   if (e.key !== KEY || !e.newValue) return
   try {
-    useSettings.setState({ ...DEFAULT_SETTINGS, ...JSON.parse(e.newValue) })
+    useSettings.setState(migrate({ ...DEFAULT_SETTINGS, ...JSON.parse(e.newValue) }))
   } catch {
     // битое значение — игнорируем
   }
