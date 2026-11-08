@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Fullscreen, HeadphoneOff, Lock, Maximize2, MicOff, Minimize2, MonitorUp, MoreHorizontal, Phone, Video, VolumeX } from 'lucide-react'
 import type { VoiceMember } from '../../lib/api'
+import type { VideoStat } from '../../lib/voice'
 import { plural } from '../../lib/format'
 import { can, guildOfChannel } from '../../lib/perms'
 import { useIsMobile, useLongPress } from '../../lib/mobile'
@@ -248,6 +249,11 @@ const isControl = (t: EventTarget | null) => t instanceof Element && Boolean(t.c
 
 const PATH_LABEL: Record<string, string> = { direct: 'напрямую', 'relay-udp': 'через сервер', 'relay-tcp': 'через сервер (TCP)' }
 const LIMIT_LABEL: Record<string, string> = { bandwidth: 'не хватает интернета', cpu: 'не хватает процессора' }
+const CODEC_LABEL: Record<string, string> = { H264: 'H.264', VP8: 'VP8', VP9: 'VP9', AV1: 'AV1' }
+
+/** «H.264 · аппаратно» — чем кодируется/декодируется и где: на видеокарте или процессором */
+const codecLabel = (v: VideoStat) =>
+  v.codec ? ` · ${CODEC_LABEL[v.codec] ?? v.codec}${v.hardware === true ? ' · аппаратно' : v.hardware === false ? ' · программно' : ''}` : ''
 
 /**
  * Сколько реально идёт демонстрация: кадры, размер, скорость и путь (напрямую или через наш сервер).
@@ -262,12 +268,12 @@ function ScreenStats({ userId, isMe }: { userId: string; isMe: boolean }) {
       const o = worst.screenOut!
       const relayed = outs.some((l) => l.path?.startsWith('relay'))
       const limit = LIMIT_LABEL[o.limit]
-      return `отдаю ${o.fps} к/с · ${o.height}p · ${(o.kbps / 1000).toFixed(1)} Мбит/с${relayed ? ' · через сервер' : ''}${limit ? ` · ${limit}` : ''}`
+      return `отдаю ${o.fps} к/с · ${o.height}p · ${(o.kbps / 1000).toFixed(1)} Мбит/с${codecLabel(o)}${relayed ? ' · через сервер' : ''}${limit ? ` · ${limit}` : ''}`
     }
     const link = s.links[userId]
     const i = link?.screenIn
     if (!i) return null
-    return `${i.fps} к/с · ${i.height}p · ${(i.kbps / 1000).toFixed(1)} Мбит/с${link.path ? ` · ${PATH_LABEL[link.path]}` : ''}`
+    return `${i.fps} к/с · ${i.height}p · ${(i.kbps / 1000).toFixed(1)} Мбит/с${codecLabel(i)}${link.path ? ` · ${PATH_LABEL[link.path]}` : ''}`
   })
   if (!text) return null
   return <span className="tile__stats">{text}</span>

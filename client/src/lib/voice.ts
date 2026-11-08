@@ -64,6 +64,12 @@ export interface VideoStat {
   width: number
   height: number
   kbps: number
+  /** Кодек (H264, VP8, VP9, AV1) — чем на самом деле договорились */
+  codec?: string
+  /** Аппаратный ли кодировщик/декодер (null — браузер не сказал) */
+  hardware?: boolean | null
+  /** Как браузер называет кодировщик/декодер (libvpx, OpenH264, ExternalEncoder…) — для отладки */
+  impl?: string
 }
 
 /** Как зритель видит мою демонстрацию: крупно, маленькой плиткой (полоска) или никак (вкладка скрыта, ушёл в текстовый канал) */
@@ -569,7 +575,40 @@ function addLocalTracks(peer: Peer) {
   for (const track of outgoing.stream.getAudioTracks()) peer.pc.addTrack(track, outgoing.stream)
   const { localCamera, localScreen } = get()
   if (localCamera) for (const t of localCamera.getTracks()) peer.cameraSenders.push(peer.pc.addTrack(t, localCamera))
-  if (localScreen) for (const t of localScreen.getTracks()) peer.screenSenders.push(peer.pc.addTrack(t, localScreen))
+  if (localScreen) addScreenTracks(peer, localScreen)
+}
+
+/** Экран — в соединение: картинка (с предпочтительным кодеком) и звук системы */
+function addScreenTracks(peer: Peer, stream: MediaStream) {
+  for (const t of stream.getTracks()) {
+    const sender = peer.pc.addTrack(t, stream)
+    if (t.kind === 'video') preferScreenCodec(peer.pc, sender)
+    peer.screenSenders.push(sender)
+  }
+}
+
+/**
+ * Порядок кодеков для своего экрана. H.264 на большинстве компьютеров с Windows кодирует видеокарта (Media Foundation),
+ * а VP8 — всегда процессор, причём отдельно для каждого зрителя. В приложении для Windows (или по настройке) ставим
+ * H.264 первым; в браузере по умолчанию ничего не трогаем. Собеседник кодек не умеет — браузеры договорятся о другом сами
+ */
+function preferScreenCodec(pc: RTCPeerConnection, sender: RTCRtpSender) {
+  const want = useSettings.getState().screenCodec
+  const codec = want === 'auto' ? (isDesktopApp() ? 'h264' : null) : want
+  if (!codec) return
+  try {
+    const transceiver = pc.getTransceivers().find((t) => t.sender === sender)
+    const mime = codec === 'h264' ? 'video/h264' : 'video/vp8'
+    const canSend = (RTCRtpSender.getCapabilities?.('video')?.codecs ?? []).some((c) => c.mimeType.toLowerCase() === mime)
+    const recv = RTCRtpReceiver.getCapabilities?.('video')?.codecs ?? []
+    if (!transceiver?.setCodecPreferences || !canSend || !recv.length) return
+    const wanted = (c: RTCRtpCodec) => c.mimeType.toLowerCase() === mime
+    // H.264 с packetization-mode=1 — тот профиль, что умеют аппаратные кодировщики; остальные следом в прежнем порядке
+    const rank = (c: RTCRtpCodec) => (!wanted(c) ? 2 : /packetization-mode=1/.test(c.sdpFmtpLine ?? '') ? 0 : 1)
+    transceiver.setCodecPreferences([...recv].sort((a, b) => rank(a) - rank(b)))
+  } catch {
+    // старый браузер или кодеки не сошлись — остаётся порядок по умолчанию
+  }
 }
 
 async function handleSignal(peer: Peer, data: { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }) {
@@ -785,6 +824,29 @@ function kbpsFor(key: string, bytes: number, ts: number) {
   return prev && ts > prev.ts ? Math.round(((bytes - prev.bytes) * 8) / (ts - prev.ts)) : 0
 }
 
+/**
+ * Кодек и аппаратный ли кодировщик/декодер — из статистики WebRTC. powerEfficientEncoder/Decoder говорит прямо;
+ * нет его — судим по названию реализации (libvpx, OpenH264 — процессор; ExternalEncoder, MediaFoundation — видеокарта)
+ */
+function codecInfo(stats: RTCStatsReport, r: Record<string, unknown>, side: 'encoder' | 'decoder'): Pick<VideoStat, 'codec' | 'hardware' | 'impl'> {
+  const mime = typeof r.codecId === 'string' ? (stats.get(r.codecId) as { mimeType?: string } | undefined)?.mimeType : undefined
+  const codec = mime?.replace(/^video\//i, '').toUpperCase()
+  const power = r[side === 'encoder' ? 'powerEfficientEncoder' : 'powerEfficientDecoder']
+  const impl = r[side === 'encoder' ? 'encoderImplementation' : 'decoderImplementation']
+  const name = typeof impl === 'string' ? impl : undefined
+  const hardware =
+    typeof power === 'boolean'
+      ? power
+      : !name || name === 'unknown'
+        ? null
+        : /libvpx|openh264|libaom|dav1d|ffmpeg|software|fallback/i.test(name)
+          ? false
+          : /external|hardware|mediafoundation|videotoolbox|vaapi|v4l2|nvenc|qsv|d3d|dxva|amf/i.test(name)
+            ? true
+            : null
+  return { codec, hardware, impl: name }
+}
+
 /** Пинг, путь (напрямую или через сервер) и сколько реально идёт видео экрана — раз в пару секунд */
 async function measurePing() {
   const rtts: number[] = []
@@ -809,7 +871,13 @@ async function measurePing() {
           }
         }
         if (r.type === 'inbound-rtp' && r.kind === 'video' && theirScreenTrack && r.trackIdentifier === theirScreenTrack) {
-          link.screenIn = { fps: Math.round(r.framesPerSecond ?? 0), width: r.frameWidth ?? 0, height: r.frameHeight ?? 0, kbps: kbpsFor(`${peer.userId}:${r.id}`, r.bytesReceived ?? 0, r.timestamp) }
+          link.screenIn = {
+            fps: Math.round(r.framesPerSecond ?? 0),
+            width: r.frameWidth ?? 0,
+            height: r.frameHeight ?? 0,
+            kbps: kbpsFor(`${peer.userId}:${r.id}`, r.bytesReceived ?? 0, r.timestamp),
+            ...codecInfo(stats, r, 'decoder'),
+          }
         }
         if (r.type === 'outbound-rtp' && r.kind === 'video' && myScreenTrack && r.mediaSourceId && stats.get(r.mediaSourceId)?.trackIdentifier === myScreenTrack) {
           link.screenOut = {
@@ -818,6 +886,7 @@ async function measurePing() {
             height: r.frameHeight ?? 0,
             kbps: kbpsFor(`${peer.userId}:${r.id}`, r.bytesSent ?? 0, r.timestamp),
             limit: r.qualityLimitationReason ?? 'none',
+            ...codecInfo(stats, r, 'encoder'),
           }
         }
       })
@@ -1117,7 +1186,7 @@ export async function toggleScreen() {
     applyScreenMode(stream)
     set({ localScreen: stream, localPreview: makePreview(stream) })
     sendState({ screen: true, screenStream: stream.id })
-    for (const peer of peers.values()) for (const t of stream.getTracks()) peer.screenSenders.push(peer.pc.addTrack(t, stream))
+    for (const peer of peers.values()) addScreenTracks(peer, stream)
     tuneScreenSenders()
     // «Прекратить доступ» в панели браузера
     stream.getVideoTracks()[0]?.addEventListener('ended', () => get().localScreen === stream && void toggleScreen())
