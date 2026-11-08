@@ -43,13 +43,14 @@ export function initials(name: string) {
   return (parts[0][0] + parts[1][0]).toUpperCase()
 }
 
-// Детерминированный оттенок серого для аватарки — контрастные пары
+// Детерминированный оттенок серого для аватарки — контрастные пары.
+// Чуть холодные и без чистого белого/чёрного: на графите не слепят и не проваливаются
 const SHADES = [
-  { bg: '#ffffff', fg: '#000000', dark: false },
-  { bg: '#d4d4d4', fg: '#000000', dark: false },
-  { bg: '#9c9c9c', fg: '#000000', dark: false },
-  { bg: '#3a3a3a', fg: '#ffffff', dark: true },
-  { bg: '#000000', fg: '#ffffff', dark: true },
+  { bg: '#e9edf2', fg: '#13171d', dark: false },
+  { bg: '#c7ced8', fg: '#13171d', dark: false },
+  { bg: '#8f99a8', fg: '#0f1318', dark: false },
+  { bg: '#353c48', fg: '#f1f4f8', dark: true },
+  { bg: '#171b22', fg: '#eef2f6', dark: true },
 ]
 
 export function shadeFor(id: string) {

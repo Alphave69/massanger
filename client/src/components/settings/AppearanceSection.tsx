@@ -175,7 +175,7 @@ export function AppearanceSection() {
           value={s.ownBubble}
           onChange={(v) => setSetting('ownBubble', v)}
           options={[
-            { value: 'accent', label: 'В цвет акцента', sample: <span className="look-seg__bubble" /> },
+            { value: 'accent', label: 'С оттенком акцента', sample: <span className="look-seg__bubble" /> },
             { value: 'neutral', label: 'Нейтральные', sample: <span className="look-seg__bubble look-seg__bubble--neutral" /> },
           ]}
         />
@@ -292,12 +292,13 @@ export function AppearanceSection() {
         />
         <Slider
           label="Сила свечения"
-          hint="Ореолы у кнопок, бейджей и активного. 0 — совсем без свечения"
+          hint={theme.p.glowK > 0 ? 'Ореолы у кнопок, бейджей и активного. 0 — совсем без свечения' : 'В этой теме свечения нет — оно есть у «Неона» и «Ретро-терминала»'}
           value={Math.round(s.glowLevel * 100)}
           min={0}
           max={150}
           step={10}
           marks={[0, 50, 100, 150]}
+          disabled={theme.p.glowK === 0}
           format={(v) => `${v}%`}
           onChange={(v) => setSetting('glowLevel', v / 100)}
         />

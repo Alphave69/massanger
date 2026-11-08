@@ -122,7 +122,7 @@ const GRAPHITE_MINT: Palette = {
   text: '#eef2f6',
   text1: '#dde3eb',
   text2: '#97a1b1',
-  text3: '#6b7585',
+  text3: '#737d8d',
   danger: '#ff7a70',
   glowK: 0,
   shadeK: 0.7,
