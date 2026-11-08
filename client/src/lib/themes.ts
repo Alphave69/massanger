@@ -90,7 +90,7 @@ const BLACK: Palette = {
   medalLo: '#050505',
   text: '#ffffff',
   text1: '#e6e6e6',
-  text2: '#b0b0b0',
+  text2: '#bdbdbd',
   text3: '#6e6e6e',
   danger: '#ff6b6b',
   glowK: 0.3,
@@ -121,10 +121,10 @@ const GRAPHITE_MINT: Palette = {
   medalLo: '#10131a',
   text: '#eef2f6',
   text1: '#dde3eb',
-  text2: '#97a1b1',
+  text2: '#a3acbb',
   text3: '#7c8696',
   danger: '#ff7a70',
-  glowK: 0.35,
+  glowK: 0.6,
   shadeK: 0.8,
 }
 
@@ -154,8 +154,8 @@ export const THEMES: ThemeInfo[] = [
       medalHi: '#3a3b41',
       medalHi2: '#404147',
       medalLo: '#26272c',
-      text1: '#e4e4e7',
-      text2: '#a9aab2',
+      text1: '#eaeaed',
+      text2: '#cdd0d7',
       text3: '#7a7b83',
       glowK: 0,
       shadeK: 0.9,
@@ -326,7 +326,7 @@ export const THEMES: ThemeInfo[] = [
       medalLo: '#031208',
       text: '#8dffae',
       text1: '#63f08a',
-      text2: '#3fbe63',
+      text2: '#4fd075',
       text3: '#2a8a45',
       glowK: 0.9,
     },
@@ -501,7 +501,7 @@ export const THEMES: ThemeInfo[] = [
       medalLo: '#d9dce3',
       text: '#0f1014',
       text1: '#25262c',
-      text2: '#565862',
+      text2: '#454751',
       text3: '#7b7e88',
       danger: '#d43d3d',
       glowK: 0,
@@ -536,7 +536,7 @@ export const THEMES: ThemeInfo[] = [
       medalLo: '#c6daec',
       text: '#0d1a24',
       text1: '#1d2c39',
-      text2: '#445c71',
+      text2: '#3a5064',
       text3: '#60798f',
       danger: '#d43d3d',
       glowK: 0,
@@ -571,7 +571,7 @@ export const THEMES: ThemeInfo[] = [
       medalLo: '#d9d3ed',
       text: '#191525',
       text1: '#2b273a',
-      text2: '#5b5473',
+      text2: '#4e4766',
       text3: '#787091',
       danger: '#cc3d5c',
       glowK: 0,
@@ -606,7 +606,7 @@ export const THEMES: ThemeInfo[] = [
       medalLo: '#c4dfd4',
       text: '#0a1c16',
       text1: '#192f28',
-      text2: '#3f6256',
+      text2: '#34534a',
       text3: '#5b7f72',
       danger: '#c8433a',
       glowK: 0,
@@ -641,7 +641,7 @@ export const THEMES: ThemeInfo[] = [
       medalLo: '#e2d5bd',
       text: '#2b2016',
       text1: '#3a2d20',
-      text2: '#6b5944',
+      text2: '#5a4a37',
       text3: '#8a7660',
       danger: '#b8442f',
       glowK: 0,
@@ -727,9 +727,11 @@ export function lookVars(t: ThemeInfo, look: LookColors): Record<string, string>
   // сфера следует за акцентом вместе с оттенком поверхностей
   const sphere = tint ? mix(rgb(p.sphere), accent, tint * (dark ? 0.6 : 0.4)) : rgb(p.sphere)
   // акцент как цвет текста (ссылки, @упоминания): на фоне и в пузырях — контраст ≥ 4.5:1
-  const ink = ensureContrast(accent, [bg, surface, bubble], 5, t.tone)
+  // (на светлых — с запасом: стекло там темнее фона, под ним сфера и пятна)
+  const minInk = dark ? 5 : 6
+  const ink = ensureContrast(accent, [bg, surface, bubble], minInk, t.tone)
   // красный «опасного» — тоже текст (ошибки, «Удалить»): на фоне, окнах и меню ≥ 4.5:1
-  const danger = ensureContrast(rgb(p.danger), [bg, surface, rgb(p.pop)], 4.6, t.tone)
+  const danger = ensureContrast(rgb(p.danger), [bg, surface, rgb(p.pop)], minInk, t.tone)
   // «свои сообщения нейтральным»: пузырь чуть заметнее чужих, текст — как в пузырях
   const ownN = mix(bubble, fg, dark ? 0.07 : 0.045)
   // свои сообщения по умолчанию: пузырь, подкрашенный акцентом (не сплошная заливка), текст читается ≥ 4.5:1

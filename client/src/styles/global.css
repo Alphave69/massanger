@@ -13,7 +13,7 @@
   --accent-rgb: 62 207 142; /* акцент: активное, главные кнопки, бейджи, фокус */
   --on-accent-rgb: 6 36 26; /* текст на сплошном акценте */
   --glow-rgb: 62 207 142; /* свечение (только у тем, где оно есть) */
-  --theme-glow: 0.35; /* сила свечения темы: лёгкое у графита, сильное у «Неона» и «Ретро», 0 у светлых */
+  --theme-glow: 0.6; /* сила свечения темы: заметное у графита, сильное у «Неона» и «Ретро», 0 у светлых */
   --glow-user: 1; /* …и множитель из настроек */
   --shade-rgb: 0 0 0; /* тени и затемнения */
   --shade-k: 0.8;
@@ -28,8 +28,8 @@
   --own-n-ink-rgb: 227 232 239;
   --danger-rgb: 255 122 112;
 
-  --panel-a: 0.5; /* плотность панелей (настройка): сквозь стекло видно сферу и фон */
-  --panel-backdrop: blur(14px) saturate(1.35); /* размытие под панелями (настройка) */
+  --panel-a: 0.35; /* плотность панелей (настройка): сквозь стекло видны точки сферы и пятна фона */
+  --panel-backdrop: blur(10px) saturate(1.35); /* размытие под панелями (настройка): точки сферы остаются различимы */
   --surface: #12161d; /* окна и карточки */
   --surface-2: #161b23; /* плитки, вложения */
   --surface-3: #1b2029; /* баннеры профиля */
@@ -43,7 +43,7 @@
 
   --text: #eef2f6;
   --text-1: #dde3eb;
-  --text-2: #97a1b1;
+  --text-2: #a3acbb;
   --text-3: #7c8696;
   --danger: #ff7a70;
 
@@ -86,8 +86,8 @@
   --pop-glass: rgb(var(--pop-rgb) / 0.8);
   --blur-pop: blur(22px) saturate(1.4);
   /* световая кромка сверху — у стекла есть грань */
-  --edge: inset 0 1px 0 rgb(var(--fg-rgb) / 0.08);
-  --edge-2: inset 0 1px 0 rgb(var(--fg-rgb) / 0.12);
+  --edge: inset 0 1px 0 rgb(var(--fg-rgb) / 0.12);
+  --edge-2: inset 0 1px 0 rgb(var(--fg-rgb) / 0.18);
   --own-edge-rgb: var(--accent-rgb);
   --danger-soft: rgb(var(--danger-rgb) / 0.14);
   --glow-k: calc(var(--theme-glow) * var(--glow-user));
@@ -227,8 +227,8 @@ button:disabled {
 /* Пятна: большие радиальные градиенты без filter — рисуются один раз, дальше только едут по transform */
 .blob {
   position: absolute;
-  width: 70vmax;
-  height: 70vmax;
+  width: 80vmax;
+  height: 80vmax;
   border-radius: 50%;
   opacity: var(--bg-fx);
   will-change: transform;
@@ -238,14 +238,14 @@ button:disabled {
 .blob--a {
   left: -18vmax;
   top: -22vmax;
-  background: radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 0.26), rgb(var(--accent-rgb) / 0.08) 35%, transparent 62%);
+  background: radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 0.42), rgb(var(--accent-rgb) / 0.13) 35%, transparent 62%);
 }
 
 /* второе пятно — холодное, в цвет точек сферы */
 .blob--b {
   right: -24vmax;
   bottom: -28vmax;
-  background: radial-gradient(circle at 50% 50%, rgb(var(--sphere-rgb) / 0.16), rgb(var(--sphere-rgb) / 0.05) 35%, transparent 62%);
+  background: radial-gradient(circle at 50% 50%, rgb(var(--sphere-rgb) / 0.28), rgb(var(--sphere-rgb) / 0.09) 35%, transparent 62%);
   animation-duration: 44s;
   animation-delay: -12s;
 }
@@ -612,7 +612,7 @@ button.chip:hover {
   padding: 0 14px;
   border-radius: var(--r-m);
   border: 1px solid var(--line-2);
-  background: rgb(var(--bg-rgb) / 0.35);
+  background: rgb(var(--bg-rgb) / 0.5);
   outline: none;
   color: var(--text);
   font-size: 14.5px;
@@ -632,7 +632,7 @@ button.chip:hover {
 
 .input:focus {
   border-color: rgb(var(--accent-rgb) / 0.6);
-  background: rgb(var(--bg-rgb) / 0.45);
+  background: rgb(var(--bg-rgb) / 0.6);
   box-shadow: var(--ring);
 }
 

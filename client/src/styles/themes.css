@@ -55,7 +55,11 @@
   --edge-2: inset 0 1px 0 rgb(255 255 255 / 0.9);
 }
 
-/* на светлом второе пятно фона — не тёмное, а тоже в оттенок акцента; блик панелей — белый */
+/* на светлом пятна слабее и оба в оттенок акцента (тёмный акцент иначе затемнял бы иней); блик панелей — белый */
+:root[data-themed][data-tone='light'] .blob--a {
+  background: radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 0.16), transparent 62%);
+}
+
 :root[data-themed][data-tone='light'] .blob--b {
   background: radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 0.1), transparent 62%);
 }

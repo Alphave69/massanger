@@ -29,6 +29,7 @@ interface Layout {
   cy: number
   r: number
   a: number // общая яркость
+  s: number // размер точек (за стеклом панелей — крупнее)
 }
 
 function layoutFor(mode: SphereMode, w: number, h: number): Layout {
@@ -40,12 +41,13 @@ function layoutFor(mode: SphereMode, w: number, h: number): Layout {
   const ambientA = sphere && !localScreen && !localCamera ? sphereBrightness : 0
   if (mode === 'hero') {
     return wide
-      ? { cx: w * 0.34, cy: h / 2, r: Math.min(w * 0.22, h * 0.36), a: 1 }
-      : { cx: w / 2, cy: Math.min(h * 0.24, 220), r: Math.min(w * 0.36, h * 0.17), a: 1 }
+      ? { cx: w * 0.34, cy: h / 2, r: Math.min(w * 0.22, h * 0.36), a: 1, s: 1 }
+      : { cx: w / 2, cy: Math.min(h * 0.24, 220), r: Math.min(w * 0.36, h * 0.17), a: 1, s: 1 }
   }
+  // за стеклом панелей точки крупнее — иначе размытие превращает их в туман
   return wide
-    ? { cx: w * 0.8, cy: h * 0.56, r: Math.min(w * 0.21, h * 0.42), a: ambientA }
-    : { cx: w * 0.72, cy: h * 0.32, r: Math.min(w * 0.42, h * 0.26), a: ambientA * 0.7 }
+    ? { cx: w * 0.8, cy: h * 0.56, r: Math.min(w * 0.21, h * 0.42), a: ambientA, s: 1.6 }
+    : { cx: w * 0.72, cy: h * 0.32, r: Math.min(w * 0.42, h * 0.26), a: ambientA * 0.7, s: 1.3 }
 }
 
 export function ParticleSphere({ mode, className }: Props) {
@@ -226,6 +228,7 @@ export function ParticleSphere({ mode, className }: Props) {
       cur.cx += (target.cx - cur.cx) * k
       cur.cy += (target.cy - cur.cy) * k
       cur.r += (target.r - cur.r) * k
+      cur.s += (target.s - cur.s) * k
       cur.a += (target.a - cur.a) * (1 - Math.pow(1 - 0.03, dt))
       // Катится: поворот в плоскости экрана ровно на пройденный путь / радиус
       rotZ += (cur.cx - prevCx) / Math.max(cur.r, 1)
@@ -300,7 +303,7 @@ export function ParticleSphere({ mode, className }: Props) {
 
         sx[i] = px + ox[i]
         sy[i] = py + oy[i]
-        ss[i] = (0.45 + depth * 1.05) * grain[i] * scale * (1 + excited * 0.4)
+        ss[i] = (0.45 + depth * 1.05) * grain[i] * scale * cur.s * (1 + excited * 0.4)
         sb[i] = Math.min(BUCKETS - 1, Math.floor(alpha * BUCKETS))
       }
 

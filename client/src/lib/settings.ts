@@ -86,7 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chatFontSize: 15,
   compact: false,
   sphere: !isPhoneDevice(),
-  sphereBrightness: 0.5,
+  sphereBrightness: 0.7,
   cursorGlow: true,
   reduceMotion: false,
   theme: 'graphite-mint',
@@ -96,8 +96,8 @@ export const DEFAULT_SETTINGS: Settings = {
   avatarShape: 'circle',
   msgSpacing: 1,
   glowLevel: 1,
-  panelOpacity: 0.5,
-  panelBlur: 14,
+  panelOpacity: 0.35,
+  panelBlur: 10,
   clock24: true,
   clockSeconds: false,
   surfaceTint: 0,
@@ -151,8 +151,9 @@ function load(): Settings {
  * Один раз переводим сохранённые настройки на новый вид по умолчанию.
  * Раньше по умолчанию была «Чёрная», и по сохранённому не понять, выбрали её нарочно или просто не трогали —
  * поэтому «Чёрную» переводим на «Мятный графит» всем (вернуть можно в одно нажатие в «Внешнем виде»).
- * Остальные темы не трогаем. Вместе с темой — старые значения по умолчанию плотности и размытия панелей,
- * если человек их не менял (старые 0.6 и 0 → стекло 0.5 и 14px).
+ * Остальные темы не трогаем. Вместе с темой — старые значения по умолчанию плотности и размытия панелей
+ * и яркости сферы, если человек их не менял (старые 0.6 / 0 / 0.5 → стекло 0.35 / 10px / сфера 0.7).
+ * Размытие именно 10px: сильнее — и точки сферы за стеклом сливаются в туман.
  */
 function migrateLook(saved: Partial<Settings>): Partial<Settings> {
   if ((saved.lookVersion ?? 0) >= LOOK_VERSION) return {}
@@ -160,6 +161,7 @@ function migrateLook(saved: Partial<Settings>): Partial<Settings> {
   if (saved.theme === undefined || saved.theme === 'black') patch.theme = 'graphite-mint'
   if (saved.panelOpacity === undefined || saved.panelOpacity === 0.6) patch.panelOpacity = DEFAULT_SETTINGS.panelOpacity
   if (saved.panelBlur === undefined || saved.panelBlur === 0) patch.panelBlur = DEFAULT_SETTINGS.panelBlur
+  if (saved.sphereBrightness === undefined || saved.sphereBrightness === 0.5) patch.sphereBrightness = DEFAULT_SETTINGS.sphereBrightness
   return patch
 }
 
