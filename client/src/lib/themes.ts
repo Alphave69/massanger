@@ -3,11 +3,12 @@ import { channels, chroma, contrast, ensureContrast, fromLab, inkFor, mix, rgb, 
 /**
  * Темы оформления. Палитры живут здесь, а не в CSS: из них же считаются подгонка своего акцента,
  * оттенок поверхностей, превью в настройках и цвет системной полосы. На страницу они попадают
- * CSS-переменными (см. lookVars и applyLook в settings.ts). «Чёрная» — это ровно значения
+ * CSS-переменными (см. lookVars и applyLook в settings.ts). «Мятный графит» — это ровно значения
  * по умолчанию из global.css :root (лендинг и вход всегда в ней).
  * Особые эффекты тем (строки развёртки «Ретро», правки для светлых) — в styles/themes.css.
  */
 export type ThemeId =
+  | 'graphite-mint'
   | 'black'
   | 'graphite'
   | 'midnight'
@@ -92,13 +93,45 @@ const BLACK: Palette = {
   text2: '#b0b0b0',
   text3: '#6e6e6e',
   danger: '#ff6b6b',
-  glowK: 1,
+  glowK: 0.3,
   shadeK: 1,
+}
+
+/** Тема по умолчанию: почти чёрный графит с холодным оттенком, тонкие рамки, мятный акцент — и без свечения */
+const GRAPHITE_MINT: Palette = {
+  fg: '#dfe5ee',
+  bg: '#0a0c10',
+  accent: '#3ecf8e',
+  onAccent: '#06241a',
+  glow: '#3ecf8e',
+  shade: '#000000',
+  glass: '#10131a',
+  solid: '#10131a',
+  pop: '#141820',
+  sphere: '#9aa9bd',
+  surface: '#12161d',
+  surface2: '#161b23',
+  surface3: '#1b2029',
+  raise: '#181d26',
+  raise2: '#1f2531',
+  bubble: '#151a22',
+  bubbleText: '#e3e8ef',
+  medalHi: '#232a36',
+  medalHi2: '#2b3341',
+  medalLo: '#10131a',
+  text: '#eef2f6',
+  text1: '#dde3eb',
+  text2: '#97a1b1',
+  text3: '#6b7585',
+  danger: '#ff7a70',
+  glowK: 0,
+  shadeK: 0.7,
 }
 
 export const THEMES: ThemeInfo[] = [
   // ---------- тёмные ----------
-  { id: 'black', name: 'Чёрная', hint: 'Чистый чёрный и белое свечение', tone: 'dark', p: BLACK },
+  { id: 'graphite-mint', name: 'Мятный графит', hint: 'Глубокий графит, тонкие рамки и капля мяты', tone: 'dark', p: GRAPHITE_MINT },
+  { id: 'black', name: 'Чёрная', hint: 'Чистый чёрный и белый акцент', tone: 'dark', p: BLACK },
   {
     id: 'graphite',
     name: 'Графит',
@@ -124,7 +157,7 @@ export const THEMES: ThemeInfo[] = [
       text1: '#e4e4e7',
       text2: '#a9aab2',
       text3: '#7a7b83',
-      glowK: 0.6,
+      glowK: 0,
       shadeK: 0.9,
     },
   },
@@ -158,7 +191,7 @@ export const THEMES: ThemeInfo[] = [
       text1: '#d6def5',
       text2: '#9aa8cf',
       text3: '#6672a0',
-      glowK: 0.85,
+      glowK: 0.35,
     },
   },
   {
@@ -192,7 +225,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#92b2c3',
       text3: '#5c8296',
       danger: '#ff7b7b',
-      glowK: 0.9,
+      glowK: 0.35,
       shadeK: 1,
     },
   },
@@ -260,7 +293,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#9bb3a5',
       text3: '#678473',
       danger: '#ff7b7b',
-      glowK: 0.9,
+      glowK: 0.35,
       shadeK: 1,
     },
   },
@@ -329,7 +362,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#b0a6c5',
       text3: '#817598',
       danger: '#ff7b8b',
-      glowK: 0.9,
+      glowK: 0.35,
       shadeK: 1,
     },
   },
@@ -364,7 +397,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#c4a2a9',
       text3: '#967078',
       danger: '#ffa07a',
-      glowK: 0.9,
+      glowK: 0.35,
       shadeK: 1,
     },
   },
@@ -399,7 +432,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#b9a5b9',
       text3: '#8a738a',
       danger: '#ff7b8b',
-      glowK: 0.9,
+      glowK: 0.35,
       shadeK: 1,
     },
   },
@@ -434,7 +467,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#b9a99d',
       text3: '#8a786a',
       danger: '#ff7b6b',
-      glowK: 0.75,
+      glowK: 0.3,
       shadeK: 1,
     },
   },
@@ -471,7 +504,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#565862',
       text3: '#7b7e88',
       danger: '#d43d3d',
-      glowK: 0.3,
+      glowK: 0,
       shadeK: 0.28,
     },
   },
@@ -506,7 +539,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#445c71',
       text3: '#60798f',
       danger: '#d43d3d',
-      glowK: 0.32,
+      glowK: 0,
       shadeK: 0.26,
     },
   },
@@ -541,7 +574,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#5b5473',
       text3: '#787091',
       danger: '#cc3d5c',
-      glowK: 0.32,
+      glowK: 0,
       shadeK: 0.26,
     },
   },
@@ -576,7 +609,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#3f6256',
       text3: '#5b7f72',
       danger: '#c8433a',
-      glowK: 0.32,
+      glowK: 0,
       shadeK: 0.26,
     },
   },
@@ -611,7 +644,7 @@ export const THEMES: ThemeInfo[] = [
       text2: '#6b5944',
       text3: '#8a7660',
       danger: '#b8442f',
-      glowK: 0.3,
+      glowK: 0,
       shadeK: 0.25,
     },
   },
@@ -699,6 +732,9 @@ export function lookVars(t: ThemeInfo, look: LookColors): Record<string, string>
   const danger = ensureContrast(rgb(p.danger), [bg, surface, rgb(p.pop)], 4.6, t.tone)
   // «свои сообщения нейтральным»: пузырь чуть заметнее чужих, текст — как в пузырях
   const ownN = mix(bubble, fg, dark ? 0.07 : 0.045)
+  // свои сообщения по умолчанию: пузырь, подкрашенный акцентом (не сплошная заливка), текст читается ≥ 4.5:1
+  const own = mix(bubble, accent, dark ? 0.2 : 0.13)
+  const ownInk = ensureContrast(bubbleText, [own], 4.6, t.tone)
 
   const v: Record<string, string> = {
     '--fg-rgb': channels(fg),
@@ -731,6 +767,9 @@ export function lookVars(t: ThemeInfo, look: LookColors): Record<string, string>
     '--accent-ink-rgb': channels(ink),
     '--own-n-rgb': channels(ownN),
     '--own-n-ink-rgb': channels(bubbleText),
+    '--own-rgb': channels(own),
+    '--own-ink-rgb': channels(ownInk),
+    '--danger-rgb': channels(danger),
   }
   if (t.mono) {
     v['--font'] = 'var(--mono)'

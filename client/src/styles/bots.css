@@ -790,7 +790,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font: 700 17px/1.2 var(--display);
+  font: 700 17px/1.2 var(--font);
   letter-spacing: -0.02em;
   color: var(--text);
 }

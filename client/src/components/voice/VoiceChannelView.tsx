@@ -4,6 +4,7 @@ import { can, isPrivateChannel } from '../../lib/perms'
 import { ui, useUi } from '../../lib/ui'
 import { BackButton } from '../ChatView'
 import { VoiceStage } from './VoiceStage'
+import { MembersChip, PingChip } from '../HeadChips'
 
 /** Середина экрана, когда открыт голосовой канал сервера */
 export function VoiceChannelView({ guild, channel }: { guild: Guild; channel: Channel }) {
@@ -28,6 +29,10 @@ export function VoiceChannelView({ guild, channel }: { guild: Guild; channel: Ch
           </span>
         </div>
         <div className="main__actions">
+          <span className="main__chips">
+            <PingChip roomId={channel.id} />
+            <MembersChip guild={guild} />
+          </span>
           <button className={`icon-btn${asideOpen ? ' is-active' : ''}`} onClick={ui.toggleAside} data-tip="Участники">
             <Users size={19} />
           </button>

@@ -26,6 +26,7 @@ import { mentionables, suggest, toTokens, type Suggestion } from '../lib/mention
 import { nudgeSlow, useSlow } from '../lib/antispam'
 import { AttachButton, AttachmentStrip, DropOverlay, useComposerFiles, useDropTarget, useFileDrop } from './chat/Attachments'
 import { VoiceStage } from './voice/VoiceStage'
+import { MembersChip } from './HeadChips'
 
 const GROUP_WINDOW = 7 * 60 * 1000
 const UNKNOWN: User = { id: 'unknown', username: 'unknown', displayName: 'Неизвестный', customStatus: '', bio: '', createdAt: 0, verified: false, number: 0, badges: [] }
@@ -271,6 +272,11 @@ export function ChatView() {
           </div>
         )}
         <div className="main__actions">
+          {guild && (
+            <span className="main__chips">
+              <MembersChip guild={guild} />
+            </span>
+          )}
           {dm && !inCall && (
             <>
               <button className="icon-btn" onClick={() => void startCall(dm.id, false)} data-tip={callMembers.length ? 'Присоединиться к звонку' : 'Голосовой звонок'}>

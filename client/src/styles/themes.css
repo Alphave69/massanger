@@ -1,8 +1,22 @@
 /* =====================================================================
    Особые эффекты тем. Сами цвета тем — в lib/themes.ts: оттуда они попадают
    CSS-переменными на <html data-theme="…"> (и на .theme-scope — превью в настройках).
-   Тема действует лишь внутри приложения (data-themed): лендинг и вход — всегда чёрные.
+   Тема действует лишь внутри приложения (data-themed): лендинг и вход — всегда в «Мятном графите».
    ===================================================================== */
+
+/* ============ темы со свечением: «Неон» и «Ретро» ============ */
+/* Свечения в интерфейсе нет — оно живёт только в токене --glow-k, который у спокойных тем равен нулю.
+   Здесь — то немногое, что светится у тем, где это часть характера */
+:root[data-themed]:is([data-theme='neon'], [data-theme='retro']) .btn--primary,
+:root[data-themed]:is([data-theme='neon'], [data-theme='retro']) .composer__send.is-ready,
+:root[data-themed]:is([data-theme='neon'], [data-theme='retro']) .count-badge {
+  box-shadow: var(--glow);
+}
+
+:root[data-themed]:is([data-theme='neon'], [data-theme='retro']) .channel.is-active,
+:root[data-themed]:is([data-theme='neon'], [data-theme='retro']) .nav-item.is-active {
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35), var(--glow);
+}
 
 /* ============ Ретро-терминал ============ */
 
@@ -30,6 +44,16 @@
 
 :root[data-themed][data-tone='light'] {
   color-scheme: light;
+  /* на светлом подкрашенные акцентом пилюли — бледнее, иначе текст акцента на них теряет контраст */
+  --accent-tint: rgb(var(--accent-rgb) / 0.11);
+  --accent-tint-2: rgb(var(--accent-rgb) / 0.18);
+  --hover: rgb(var(--fg-rgb) / 0.05);
+  --hover-2: rgb(var(--fg-rgb) / 0.09);
+}
+
+/* на светлом фоне тени панелей чуть заметнее — рамок одних мало */
+:root[data-themed][data-tone='light'] .panel {
+  box-shadow: 0 1px 2px rgb(var(--shade-rgb) / 0.06), 0 8px 24px -12px rgb(var(--shade-rgb) / 0.12);
 }
 
 /* Цвета ролей подбирают под чёрный фон (бывает и белый) — на светлом их темним, чтобы имя читалось.
@@ -49,10 +73,10 @@
   color: color-mix(in oklab, var(--mention) 55%, rgb(var(--fg-rgb)));
 }
 
-/* @Роль в своём пузыре: на цветном акценте (розовом, синем…) цвет роли сильнее уводим к цвету текста на акценте.
-   В «Чёрной» с белым акцентом остаётся как было (messages.css) */
-:root[data-themed]:is(:not([data-theme='black']), [data-accent='custom']) .mgroup--mine .mention--role.has-color {
-  color: color-mix(in oklab, var(--mention) 25%, var(--on-accent));
+/* @Роль в своём пузыре: пузырь лишь подкрашен акцентом, поэтому цвет роли читается почти как у чужих —
+   чуть сдвигаем к цвету текста пузыря, чтобы не спорил с подложкой */
+:root[data-themed] .mgroup--mine .mention--role.has-color {
+  color: color-mix(in oklab, var(--mention) 70%, var(--on-accent));
 }
 
 :root[data-themed][data-tone='light'] .members__group--role .side__label {
@@ -71,12 +95,15 @@
 }
 
 /* ============ свои сообщения в нейтральном цвете (настройка) ============ */
-/* Внутри своего пузыря «акцент» — это цвет пузыря: всё вложенное (ответы, пересылки, время) перекрашивается само */
+/* Внутри своего пузыря «акцент» — это цвет пузыря: всё вложенное (ответы, пересылки, время) перекрашивается само.
+   По умолчанию пузырь подкрашен акцентом (app.css), здесь — нейтральный вариант */
 
 :root[data-themed][data-own='neutral'] .mgroup--mine .bubble:not(.bubble--editing) {
   --accent-rgb: var(--own-n-rgb);
   --on-accent-rgb: var(--own-n-ink-rgb);
   --accent: rgb(var(--own-n-rgb));
   --on-accent: rgb(var(--own-n-ink-rgb));
-  border-color: rgb(var(--own-edge-rgb) / 0.5);
+  background: rgb(var(--own-n-rgb));
+  color: rgb(var(--own-n-ink-rgb));
+  border-color: rgb(var(--own-edge-rgb) / 0.4);
 }

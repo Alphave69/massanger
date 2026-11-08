@@ -37,11 +37,9 @@
 }
 
 .look-preview__chan.is-active {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow:
-    0 0 0 1px var(--accent),
-    0 0 22px rgb(var(--glow-rgb) / calc(0.35 * var(--glow-k)));
+  background: var(--hover-2);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .look-preview__chan i {
@@ -49,7 +47,6 @@
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 10px rgb(var(--glow-rgb) / var(--glow-k));
 }
 
 .look-preview__chat {
@@ -87,29 +84,27 @@
   flex-direction: column;
   gap: 3px;
   padding: 7px 7px 10px;
-  border-radius: calc(16px * var(--rk));
+  border-radius: calc(14px * var(--rk));
   border: 1px solid var(--line);
   background: rgb(var(--fg-rgb) / 0.025);
   text-align: left;
-  animation: rise-in 0.4s var(--ease-out) both;
+  animation: rise-in var(--t-slow) var(--ease-out) both;
   transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease,
-    box-shadow 0.3s ease,
-    transform 0.25s var(--ease-spring);
+    border-color var(--t) ease,
+    background-color var(--t) ease,
+    box-shadow var(--t) ease,
+    transform var(--t) var(--ease-out);
 }
 
 .theme-card:hover {
-  border-color: var(--line-3);
-  background: rgb(var(--fg-rgb) / 0.05);
-  transform: translateY(-2px);
+  border-color: var(--line-2);
+  background: rgb(var(--fg-rgb) / 0.045);
+  transform: translateY(-1px);
 }
 
 .theme-card.is-active {
-  border-color: var(--accent);
-  box-shadow:
-    0 0 0 1px var(--accent),
-    0 0 26px rgb(var(--glow-rgb) / calc(0.18 * var(--glow-k)));
+  border-color: rgb(var(--accent-rgb) / 0.6);
+  box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / 0.6);
 }
 
 .theme-card__mock {
@@ -120,7 +115,7 @@
   margin-bottom: 6px;
   padding: 7px;
   overflow: hidden;
-  border-radius: calc(11px * var(--rk));
+  border-radius: calc(10px * var(--rk));
   border: 1px solid var(--line);
   background: var(--black);
 }
@@ -144,8 +139,7 @@
 }
 
 .theme-card__dock i.is-active {
-  background: var(--accent);
-  box-shadow: 0 0 6px rgb(var(--glow-rgb) / calc(0.5 * var(--glow-k)));
+  background: rgb(var(--fg-rgb) / 0.4);
 }
 
 .theme-card__side,
@@ -172,8 +166,7 @@
 }
 
 .theme-card__side i.is-active {
-  background: var(--accent);
-  box-shadow: 0 0 8px rgb(var(--glow-rgb) / calc(0.5 * var(--glow-k)));
+  background: rgb(var(--fg-rgb) / 0.35);
 }
 
 .theme-card__chat {
@@ -193,9 +186,8 @@
 .theme-card__chat i.is-mine {
   align-self: flex-end;
   width: 46%;
-  border-color: var(--accent);
-  background: var(--accent);
-  box-shadow: 0 0 8px rgb(var(--glow-rgb) / calc(0.35 * var(--glow-k)));
+  border-color: rgb(var(--accent-rgb) / 0.5);
+  background: rgb(var(--own-rgb));
 }
 
 .theme-card__mock[data-own='neutral'] .theme-card__chat i.is-mine {
@@ -233,6 +225,10 @@
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
+}
+
+.theme-card__name svg {
+  color: var(--accent-ink);
 }
 
 .theme-card__hint {
@@ -276,8 +272,7 @@
 .accent-swatch.is-active {
   box-shadow:
     0 0 0 2px var(--black),
-    0 0 0 3.5px var(--text),
-    0 0 16px color-mix(in srgb, var(--sw, var(--accent)) 60%, transparent);
+    0 0 0 3.5px var(--text);
 }
 
 /* «как в теме» — кружок в акценте самой темы */
@@ -367,7 +362,7 @@
   align-items: center;
   gap: 8px;
   padding: 12px 8px 10px;
-  border-radius: calc(14px * var(--rk));
+  border-radius: calc(12px * var(--rk));
   border: 1px solid var(--line);
   background: rgb(var(--fg-rgb) / 0.025);
   color: var(--text-2);
@@ -375,22 +370,20 @@
   font-weight: 500;
   text-align: center;
   transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease,
-    color 0.2s ease,
-    box-shadow 0.3s ease;
+    border-color var(--t) ease,
+    background-color var(--t) ease,
+    color var(--t) ease;
 }
 
 .look-seg__item:hover {
-  border-color: var(--line-3);
+  border-color: var(--line-2);
   color: var(--text);
 }
 
 .look-seg__item.is-active {
-  border-color: var(--accent);
-  background: rgb(var(--fg-rgb) / 0.06);
+  border-color: var(--accent-line);
+  background: rgb(var(--accent-rgb) / 0.08);
   color: var(--text);
-  box-shadow: 0 0 22px rgb(var(--glow-rgb) / calc(0.14 * var(--glow-k)));
 }
 
 .look-seg__sample {
@@ -417,13 +410,13 @@
   border-color: var(--accent);
 }
 
-/* образец своего пузыря: в цвет акцента или нейтральный */
+/* образец своего пузыря: подкрашенный акцентом или нейтральный */
 .look-seg__bubble {
   width: 58px;
   height: 24px;
   border-radius: calc(12px * var(--rk)) calc(12px * var(--rk)) calc(4px * var(--rk)) calc(12px * var(--rk));
-  background: var(--accent);
-  box-shadow: 0 0 14px rgb(var(--glow-rgb) / calc(0.25 * var(--glow-k)));
+  background: rgb(var(--own-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.45);
 }
 
 .look-seg__bubble--neutral {

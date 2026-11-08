@@ -61,7 +61,16 @@ export interface Settings {
   labNegative: boolean // «Негатив» — светлая тема наоборот
   labMirror: boolean // «Зазеркалье» — интерфейс зеркально
   labRetro: boolean // «Ретро-терминал» — зелёный фосфор
+
+  /** Версия вида по умолчанию, под которую настройки уже переведены (см. LOOK_VERSION в load) */
+  lookVersion: number
 }
+
+/**
+ * Версия вида по умолчанию. 1 — вместо «Чёрной» по умолчанию «Мятный графит»: тёмный графит, тонкие рамки,
+ * без свечения. Сохранённые настройки старой версии переводим один раз при загрузке.
+ */
+const LOOK_VERSION = 1
 
 /** Телефон (палец и узкий экран): тяжёлый фон по умолчанию выключен, сфера рисуется экономнее */
 export function isPhoneDevice() {
@@ -77,17 +86,17 @@ export const DEFAULT_SETTINGS: Settings = {
   chatFontSize: 15,
   compact: false,
   sphere: !isPhoneDevice(),
-  sphereBrightness: 0.5,
+  sphereBrightness: 0.35,
   cursorGlow: true,
   reduceMotion: false,
-  theme: 'black',
+  theme: 'graphite-mint',
   accent: '',
   font: 'theme',
   radius: 'normal',
   avatarShape: 'circle',
   msgSpacing: 1,
   glowLevel: 1,
-  panelOpacity: 0.6,
+  panelOpacity: 0.86,
   panelBlur: 0,
   clock24: true,
   clockSeconds: false,
@@ -119,6 +128,8 @@ export const DEFAULT_SETTINGS: Settings = {
   labNegative: false,
   labMirror: false,
   labRetro: false,
+
+  lookVersion: LOOK_VERSION,
 }
 
 const KEY = 'nuntius.settings'
@@ -126,13 +137,30 @@ const KEY = 'nuntius.settings'
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY)
-    const s: Settings = raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS }
+    const saved: Partial<Settings> | null = raw ? JSON.parse(raw) : null
+    const s: Settings = saved ? { ...DEFAULT_SETTINGS, ...saved, ...migrateLook(saved) } : { ...DEFAULT_SETTINGS }
     // «Ретро-терминал» из лаборатории теперь настоящая тема
     if (s.labRetro) return { ...s, labRetro: false, theme: 'retro' }
     return s
   } catch {
     return { ...DEFAULT_SETTINGS }
   }
+}
+
+/**
+ * Один раз переводим сохранённые настройки на новый вид по умолчанию.
+ * Раньше по умолчанию была «Чёрная», и по сохранённому не понять, выбрали её нарочно или просто не трогали —
+ * поэтому «Чёрную» переводим на «Мятный графит» всем (вернуть можно в одно нажатие в «Внешнем виде»).
+ * Остальные темы не трогаем. Вместе с темой — старые значения по умолчанию для сферы и плотности панелей,
+ * если человек их не менял.
+ */
+function migrateLook(saved: Partial<Settings>): Partial<Settings> {
+  if ((saved.lookVersion ?? 0) >= LOOK_VERSION) return {}
+  const patch: Partial<Settings> = { lookVersion: LOOK_VERSION }
+  if (saved.theme === undefined || saved.theme === 'black') patch.theme = 'graphite-mint'
+  if (saved.sphereBrightness === undefined || saved.sphereBrightness === 0.5) patch.sphereBrightness = DEFAULT_SETTINGS.sphereBrightness
+  if (saved.panelOpacity === undefined || saved.panelOpacity === 0.6) patch.panelOpacity = DEFAULT_SETTINGS.panelOpacity
+  return patch
 }
 
 export const useSettings = create<Settings>(load)
@@ -212,8 +240,8 @@ interface DesktopTheme {
   onAccent: string
   dark: boolean
 }
-const DESK_BLACK: DesktopTheme = { bg: '#000000', fg: '#ffffff', accent: '#ffffff', onAccent: '#000000', dark: true }
-let deskTheme = DESK_BLACK
+const DESK_DEFAULT: DesktopTheme = { bg: '#0a0c10', fg: '#dfe5ee', accent: '#3ecf8e', onAccent: '#06241a', dark: true }
+let deskTheme = DESK_DEFAULT
 let deskSent = ''
 
 const RADIUS: Record<Settings['radius'], number> = { sharp: 0.35, normal: 1, round: 1.5 }
@@ -225,7 +253,7 @@ const FONTS: Record<Exclude<Settings['font'], 'theme'>, string> = {
 }
 
 let previewsKey = ''
-let bgColor = '#000000'
+let bgColor = '#0a0c10'
 
 function lookStyle(id: string) {
   let el = document.getElementById(id) as HTMLStyleElement | null
@@ -238,7 +266,7 @@ function lookStyle(id: string) {
 }
 
 /**
- * Тема действует только внутри приложения: лендинг, вход и страница скачивания — всегда в фирменном чёрном.
+ * Тема действует только внутри приложения: лендинг, вход и страница скачивания — всегда в фирменном графите.
  * Включает App, когда показывает приложение.
  */
 let themed = false
@@ -251,8 +279,8 @@ export function setThemed(on: boolean) {
 /** Цвет системной полосы (телефон, PWA) и полоски заголовка приложения для Windows — под фон темы */
 function updateThemeColor() {
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', themed ? bgColor : '#000000')
-  const desk = themed ? deskTheme : DESK_BLACK
+  if (meta) meta.setAttribute('content', themed ? bgColor : '#0a0c10')
+  const desk = themed ? deskTheme : DESK_DEFAULT
   const key = JSON.stringify(desk)
   if (key === deskSent) return
   deskSent = key

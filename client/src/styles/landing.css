@@ -44,13 +44,13 @@ html.dl-over-app #root > .splash {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(ellipse at 34% 50%, transparent 40%, rgba(0, 0, 0, 0.65) 100%);
+  background: radial-gradient(ellipse at 34% 50%, transparent 40%, rgb(var(--shade-rgb) / 0.65) 100%);
 }
 
 .dl::before {
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.05), transparent 55%),
-    radial-gradient(ellipse at 70% 55%, transparent 30%, rgba(0, 0, 0, 0.7) 100%);
+    radial-gradient(ellipse at 50% 0%, rgb(var(--fg-rgb) / 0.05), transparent 55%),
+    radial-gradient(ellipse at 70% 55%, transparent 30%, rgb(var(--shade-rgb) / 0.7) 100%);
 }
 
 .lp a,
@@ -164,7 +164,7 @@ html.dl-over-app #root > .splash {
   padding: 0 14px 0 12px;
   border-radius: 99px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgb(var(--fg-rgb) / 0.04);
   font: 500 10.5px var(--mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -176,13 +176,12 @@ html.dl-over-app #root > .splash {
   height: 7px;
   border-radius: 50%;
   background: var(--text);
-  box-shadow: 0 0 10px #fff;
-  animation: lp-beat 2.4s ease-in-out infinite;
+    animation: lp-beat 2.4s ease-in-out infinite;
 }
 
 @keyframes lp-beat {
   50% {
-    box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.08), 0 0 16px #fff;
+    box-shadow: 0 0 0 5px rgb(var(--accent-rgb) / 0.15);
   }
 }
 
@@ -191,9 +190,6 @@ html.dl-over-app #root > .splash {
   font: 700 clamp(52px, 6.4vw, 104px) / 0.95 var(--display);
   letter-spacing: -0.055em;
   color: var(--text);
-  text-shadow:
-    0 0 40px rgba(255, 255, 255, 0.35),
-    0 0 120px rgba(255, 255, 255, 0.15);
 }
 
 .lp-tagline {
@@ -294,7 +290,6 @@ html.dl-over-app #root > .splash {
   font: 700 clamp(28px, 3.4vw, 44px) / 1.1 var(--display);
   letter-spacing: -0.04em;
   color: var(--text);
-  text-shadow: 0 0 34px rgba(255, 255, 255, 0.2);
   text-wrap: balance;
 }
 
@@ -318,9 +313,9 @@ html.dl-over-app #root > .splash {
   display: flex;
   flex-direction: column;
   border-radius: 24px;
-  background: rgba(7, 7, 7, 0.82);
+  background: rgb(var(--glass-rgb) / 0.86);
   border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 0 rgb(var(--fg-rgb) / 0.05);
   transition:
     transform 0.4s var(--ease-out),
     border-color 0.3s ease,
@@ -331,9 +326,8 @@ html.dl-over-app #root > .splash {
   transform: translateY(-4px);
   border-color: var(--line-2);
   box-shadow:
-    0 30px 60px -20px rgba(0, 0, 0, 0.8),
-    0 0 40px rgba(255, 255, 255, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 30px 60px -20px rgb(var(--shade-rgb) / 0.8),
+    inset 0 1px 0 rgb(var(--fg-rgb) / 0.08);
 }
 
 .lp-card__viz {
@@ -344,7 +338,7 @@ html.dl-over-app #root > .splash {
   overflow: hidden;
   border-radius: 23px 23px 0 0;
   border-bottom: 1px solid var(--line);
-  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.06), transparent 65%);
+  background: radial-gradient(120% 100% at 50% 0%, rgb(var(--fg-rgb) / 0.06), transparent 65%);
 }
 
 /* точечная сетка, как на фоне приложения, гаснет к краям */
@@ -352,9 +346,9 @@ html.dl-over-app #root > .splash {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1.5px) 0 0 / 18px 18px;
-  -webkit-mask: radial-gradient(ellipse at 50% 50%, #000 10%, transparent 75%);
-  mask: radial-gradient(ellipse at 50% 50%, #000 10%, transparent 75%);
+  background: radial-gradient(rgb(var(--fg-rgb) / 0.1) 1px, transparent 1.5px) 0 0 / 18px 18px;
+  -webkit-mask: radial-gradient(ellipse at 50% 50%, var(--black) 10%, transparent 75%);
+  mask: radial-gradient(ellipse at 50% 50%, var(--black) 10%, transparent 75%);
 }
 
 .lp-card__viz > * {
@@ -378,8 +372,7 @@ html.dl-over-app #root > .splash {
 }
 
 .lp-card__icon svg {
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.5));
-}
+  }
 
 .lp-card__title {
   margin: 0 0 8px;
@@ -404,7 +397,7 @@ html.dl-over-app #root > .splash {
   padding: 10px 10px 8px;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.6);
+  background: rgb(var(--shade-rgb) / 0.6);
 }
 
 .lp-voice__chan {
@@ -468,15 +461,13 @@ html.dl-over-app #root > .splash {
   0%,
   100% {
     box-shadow:
-      0 0 0 2px #000,
-      0 0 0 3.5px #fff,
-      0 0 10px rgba(255, 255, 255, 0.5);
+      0 0 0 2px var(--black),
+      0 0 0 3.5px rgb(var(--fg-rgb));
   }
   50% {
     box-shadow:
-      0 0 0 2px #000,
-      0 0 0 3.5px #fff,
-      0 0 22px rgba(255, 255, 255, 0.9);
+      0 0 0 2px var(--black),
+      0 0 0 3.5px rgb(var(--fg-rgb));
   }
 }
 
@@ -493,8 +484,7 @@ html.dl-over-app #root > .splash {
   height: 100%;
   border-radius: 2px;
   background: var(--text);
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
-  transform-origin: bottom;
+    transform-origin: bottom;
   animation: lp-eq 0.9s ease-in-out infinite alternate;
 }
 
@@ -520,11 +510,10 @@ html.dl-over-app #root > .splash {
   width: 226px;
   border-radius: 12px;
   border: 1px solid var(--line-2);
-  background: #050505;
+  background: var(--black);
   overflow: hidden;
   box-shadow:
-    0 20px 40px rgba(0, 0, 0, 0.6),
-    0 0 30px rgba(255, 255, 255, 0.06);
+    0 20px 40px rgb(var(--shade-rgb) / 0.6);
 }
 
 .lp-screen__bar {
@@ -555,11 +544,11 @@ html.dl-over-app #root > .splash {
 .lp-screen__line {
   height: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.13);
+  background: rgb(var(--fg-rgb) / 0.13);
 }
 
 .lp-screen__line:first-of-type {
-  background: rgba(255, 255, 255, 0.4);
+  background: rgb(var(--fg-rgb) / 0.4);
 }
 
 .lp-screen__live {
@@ -572,19 +561,18 @@ html.dl-over-app #root > .splash {
   height: 17px;
   padding: 0 7px;
   border-radius: 5px;
-  background: var(--text);
-  color: var(--black);
+  background: var(--accent);
+  color: var(--on-accent);
   font: 700 8.5px var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  box-shadow: 0 0 14px rgba(255, 255, 255, 0.45);
-}
+  }
 
 .lp-screen__live i {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--black);
+  background: var(--on-accent);
   animation: lp-blink 1.2s steps(2, jump-none) infinite;
 }
 
@@ -600,8 +588,7 @@ html.dl-over-app #root > .splash {
   top: 46%;
   color: var(--text);
   fill: var(--black);
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.7));
-  animation: lp-cursor 6s var(--ease-out) infinite;
+    animation: lp-cursor 6s var(--ease-out) infinite;
 }
 
 @keyframes lp-cursor {
@@ -631,9 +618,8 @@ html.dl-over-app #root > .splash {
   font-size: 12px;
   font-weight: 700;
   box-shadow:
-    0 0 0 2px #000,
-    0 0 0 3px var(--line-3),
-    0 0 18px rgba(255, 255, 255, 0.4);
+    0 0 0 2px var(--black),
+    0 0 0 3px var(--line-3);
 }
 
 /* --- роли и права --- */
@@ -677,8 +663,7 @@ html.dl-over-app #root > .splash {
   background: var(--text);
   border-color: var(--text);
   color: var(--black);
-  box-shadow: 0 0 16px rgba(255, 255, 255, 0.35);
-}
+  }
 
 .lp-chip--dashed {
   border-style: dashed;
@@ -693,7 +678,7 @@ html.dl-over-app #root > .splash {
   padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.55);
+  background: rgb(var(--shade-rgb) / 0.55);
   font-size: 12px;
   color: var(--text-2);
 }
@@ -704,7 +689,7 @@ html.dl-over-app #root > .splash {
   width: 26px;
   height: 15px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--fg-rgb) / 0.12);
 }
 
 .lp-toggle::after {
@@ -720,8 +705,7 @@ html.dl-over-app #root > .splash {
 
 .lp-toggle.is-on {
   background: var(--text);
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
-}
+  }
 
 .lp-toggle.is-on::after {
   left: 13px;
@@ -755,8 +739,7 @@ html.dl-over-app #root > .splash {
   background: var(--text);
   color: var(--black);
   font-weight: 500;
-  box-shadow: 0 0 22px rgba(255, 255, 255, 0.25);
-}
+  }
 
 .lp-react {
   align-self: flex-end;
@@ -768,7 +751,7 @@ html.dl-over-app #root > .splash {
   padding: 3px 8px;
   border-radius: 99px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgb(var(--fg-rgb) / 0.06);
   font: 500 11px var(--font);
   color: var(--text-1);
 }
@@ -809,25 +792,22 @@ html.dl-over-app #root > .splash {
   place-items: center;
   border-radius: 50%;
   border: 1px solid var(--line-3);
-  background: radial-gradient(circle at 32% 25%, #2a2a2a, #070707 70%);
+  background: radial-gradient(circle at 32% 25%, var(--medal-hi-2), var(--medal-lo) 70%);
   color: var(--text);
   box-shadow:
-    0 10px 24px rgba(0, 0, 0, 0.6),
-    0 0 22px rgba(255, 255, 255, 0.1);
+    0 10px 24px rgb(var(--shade-rgb) / 0.6);
   animation: float 3.2s ease-in-out infinite;
 }
 
 .lp-medal svg {
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.6));
-}
+  }
 
 .lp-medal:nth-child(2) {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--black);
+  background: var(--accent-tint-2);
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
   box-shadow:
-    0 10px 24px rgba(0, 0, 0, 0.6),
-    0 0 28px rgba(255, 255, 255, 0.5);
+    0 10px 24px rgb(var(--shade-rgb) / 0.6);
   animation-delay: -0.8s;
 }
 
@@ -870,10 +850,9 @@ html.dl-over-app #root > .splash {
   width: 60px;
   height: 60px;
   border-radius: 19px;
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--black);
-  box-shadow: var(--glow-strong);
+  border-color: var(--accent-line);
+  background: var(--accent-tint);
+  color: var(--accent-ink);
 }
 
 .lp-devices__link {
@@ -892,8 +871,7 @@ html.dl-over-app #root > .splash {
   height: 5px;
   border-radius: 50%;
   background: var(--text);
-  box-shadow: 0 0 8px #fff;
-  animation: lp-travel 1.8s ease-in-out infinite;
+    animation: lp-travel 1.8s ease-in-out infinite;
 }
 
 .lp-devices__link:last-child::after,
@@ -926,8 +904,8 @@ html.dl-over-app #root > .splash {
   border-radius: 32px;
   border: 1px solid var(--line-2);
   background:
-    radial-gradient(70% 120% at 50% 0%, rgba(255, 255, 255, 0.09), transparent 60%),
-    rgba(6, 6, 6, 0.86);
+    radial-gradient(70% 120% at 50% 0%, rgb(var(--fg-rgb) / 0.09), transparent 60%),
+    rgb(var(--glass-rgb) / 0.9);
   text-align: center;
   overflow: hidden;
 }
@@ -937,9 +915,9 @@ html.dl-over-app #root > .splash {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.5px) 0 0 / 22px 22px;
-  -webkit-mask: radial-gradient(ellipse at 50% 0%, #000, transparent 70%);
-  mask: radial-gradient(ellipse at 50% 0%, #000, transparent 70%);
+  background: radial-gradient(rgb(var(--fg-rgb) / 0.08) 1px, transparent 1.5px) 0 0 / 22px 22px;
+  -webkit-mask: radial-gradient(ellipse at 50% 0%, var(--black), transparent 70%);
+  mask: radial-gradient(ellipse at 50% 0%, var(--black), transparent 70%);
 }
 
 .lp-cta > * {
@@ -950,8 +928,7 @@ html.dl-over-app #root > .splash {
   display: inline-grid;
   margin-bottom: 6px;
   color: var(--text);
-  filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.4));
-}
+  }
 
 .lp-actions--center {
   justify-content: center;
@@ -1030,7 +1007,7 @@ html.dl-over-app #root > .splash {
   padding: 0 16px 0 12px;
   border-radius: 99px;
   border: 1px solid var(--line-2);
-  background: rgba(0, 0, 0, 0.55);
+  background: rgb(var(--shade-rgb) / 0.55);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   color: var(--text-1);
@@ -1050,8 +1027,7 @@ html.dl-over-app #root > .splash {
 .dl-back:hover {
   color: var(--text);
   border-color: var(--line-3);
-  box-shadow: 0 0 20px rgba(255, 255, 255, 0.12);
-}
+  }
 
 .dl-back:hover svg {
   transform: translateX(-3px);
@@ -1078,7 +1054,6 @@ html.dl-over-app #root > .splash {
   font: 700 clamp(30px, 4.4vw, 54px) / 1.06 var(--display);
   letter-spacing: -0.045em;
   color: var(--text);
-  text-shadow: 0 0 34px rgba(255, 255, 255, 0.25);
   text-wrap: balance;
 }
 
@@ -1096,21 +1071,18 @@ html.dl-over-app #root > .splash {
   padding: 32px 30px 30px;
   border-radius: 28px;
   border: 1px solid var(--line-2);
-  background: rgba(6, 6, 6, 0.8);
+  background: rgb(var(--glass-rgb) / 0.86);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
   /* тень только вниз: широкая размытая тень соседней карточки затемняла бы кнопки */
   box-shadow:
-    0 40px 60px -30px rgba(0, 0, 0, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    0 40px 60px -30px rgb(var(--shade-rgb) / 0.9),
+    inset 0 1px 0 rgb(var(--fg-rgb) / 0.06);
 }
 
 .dl-card.is-recommended {
-  border-color: rgba(255, 255, 255, 0.42);
-  box-shadow:
-    0 40px 60px -30px rgba(0, 0, 0, 0.9),
-    0 0 70px rgba(255, 255, 255, 0.09),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  border-color: var(--accent-line);
+  box-shadow: 0 40px 60px -30px rgb(var(--shade-rgb) / 0.9);
 }
 
 /* метка «Для этого устройства» — на верхней рамке карточки */
@@ -1121,13 +1093,12 @@ html.dl-over-app #root > .splash {
   height: 24px;
   padding: 0 11px;
   border-radius: 99px;
-  background: var(--text);
-  color: var(--black);
+  background: var(--accent);
+  color: var(--on-accent);
   font: 700 10px/24px var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  box-shadow: 0 0 20px rgba(255, 255, 255, 0.45);
-}
+  }
 
 .dl-card__head {
   display: flex;
@@ -1152,8 +1123,7 @@ html.dl-over-app #root > .splash {
   border-color: var(--text);
   background: var(--text);
   color: var(--black);
-  box-shadow: 0 0 28px rgba(255, 255, 255, 0.4);
-}
+  }
 
 .dl-card__title {
   margin: 0;
@@ -1247,7 +1217,7 @@ html.dl-over-app #root > .splash {
   padding: 14px 16px;
   border-radius: 16px;
   border: 1px dashed var(--line-2);
-  background: rgba(255, 255, 255, 0.025);
+  background: rgb(var(--fg-rgb) / 0.025);
   font-size: 13px;
   line-height: 1.55;
   color: var(--text-2);
@@ -1273,7 +1243,7 @@ html.dl-over-app #root > .splash {
   padding: 12px 14px;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgb(var(--fg-rgb) / 0.04);
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--text-1);
@@ -1288,7 +1258,7 @@ html.dl-over-app #root > .splash {
   padding: 4px;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--fg-rgb) / 0.05);
 }
 
 .dl-tabs__thumb {
@@ -1299,8 +1269,7 @@ html.dl-over-app #root > .splash {
   width: calc(50% - 4px);
   border-radius: 10px;
   background: var(--text);
-  box-shadow: 0 0 22px rgba(255, 255, 255, 0.4);
-  transition: transform 0.45s var(--ease-spring);
+    transition: transform 0.45s var(--ease-spring);
 }
 
 .dl-tabs button {
@@ -1314,7 +1283,7 @@ html.dl-over-app #root > .splash {
 }
 
 .dl-tabs button[aria-selected='true'] {
-  color: var(--black);
+  color: var(--text);
 }
 
 .dl-steps {
@@ -1395,7 +1364,7 @@ html.dl-over-app #root > .splash {
   vertical-align: middle;
   border-radius: 8px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--fg-rgb) / 0.1);
   color: var(--text);
 }
 
@@ -1414,14 +1383,13 @@ html.dl-over-app #root > .splash {
   padding: 18px;
   border-radius: 18px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--fg-rgb) / 0.05);
 }
 
 .dl-done svg {
   flex: none;
   color: var(--text);
-  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.6));
-}
+  }
 
 .dl-done b {
   display: block;
@@ -1460,7 +1428,7 @@ html.dl-over-app #root > .splash {
   padding: 0 6px 0 14px;
   border-radius: 12px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--fg-rgb) / 0.03);
 }
 
 .dl-link__url {
@@ -1482,7 +1450,7 @@ html.dl-over-app #root > .splash {
   height: 34px;
   padding: 0 12px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--fg-rgb) / 0.08);
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-1);
@@ -1493,15 +1461,14 @@ html.dl-over-app #root > .splash {
 }
 
 .dl-link__copy:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgb(var(--fg-rgb) / 0.14);
   color: var(--text);
 }
 
 .dl-link__copy.is-done {
   background: var(--text);
   color: var(--black);
-  box-shadow: 0 0 18px rgba(255, 255, 255, 0.4);
-}
+  }
 
 .dl-browser {
   display: flex;
@@ -1525,7 +1492,7 @@ html.dl-over-app #root > .splash {
 .dl-browser:hover {
   color: var(--text);
   border-color: var(--line-2);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--fg-rgb) / 0.03);
 }
 
 .dl-browser__arrow {
@@ -1588,7 +1555,7 @@ html.dl-over-app #root > .splash {
 
 @media (max-width: 899px) {
   .lp::before {
-    background: radial-gradient(ellipse at 50% 22%, transparent 30%, rgba(0, 0, 0, 0.6) 100%);
+    background: radial-gradient(ellipse at 50% 22%, transparent 30%, rgb(var(--shade-rgb) / 0.6) 100%);
   }
 
   .lp-nav {
@@ -1696,8 +1663,8 @@ html.dl-over-app #root > .splash {
 
   .dl::before {
     background:
-      radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.05), transparent 55%),
-      radial-gradient(ellipse at 70% 30%, transparent 20%, rgba(0, 0, 0, 0.7) 100%);
+      radial-gradient(ellipse at 50% 0%, rgb(var(--fg-rgb) / 0.05), transparent 55%),
+      radial-gradient(ellipse at 70% 30%, transparent 20%, rgb(var(--shade-rgb) / 0.7) 100%);
   }
 
   .dl-nav {

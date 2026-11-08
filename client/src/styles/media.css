@@ -194,7 +194,7 @@
 }
 
 .drop-zone__card b {
-  font: 600 18px var(--display);
+  font: 600 18px var(--font);
 }
 
 .drop-zone__card span {
@@ -388,7 +388,7 @@
   place-items: center;
   background: rgb(var(--shade-rgb) / 0.55);
   color: #fff;
-  font: 700 26px var(--display);
+  font: 700 26px var(--font);
   letter-spacing: -0.02em;
 }
 
