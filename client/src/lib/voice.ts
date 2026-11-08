@@ -36,6 +36,8 @@ interface VoiceState {
   remoteStreams: Record<string, MediaStream>
   localCamera: MediaStream | null
   localScreen: MediaStream | null
+  /** Лёгкая копия своей демонстрации (до 360p, 5 к/с) — для своей плитки, чтобы не рисовать полный захват */
+  localPreview: MediaStream | null
   /** Входящие звонки */
   incoming: { roomId: string; from: string }[]
   /** Звоним и ждём ответа (в личке/группе, пока никто не пришёл) */
@@ -97,6 +99,7 @@ const IDLE: Omit<VoiceState, 'rooms' | 'incoming' | keyof SavedVolumes | 'camera
   remoteStreams: {},
   localCamera: null,
   localScreen: null,
+  localPreview: null,
   calling: null,
   noMic: false,
   ping: null,
@@ -926,6 +929,7 @@ function teardown() {
   for (const userId of [...peers.keys()]) closePeer(userId)
   get().localCamera?.getTracks().forEach((t) => t.stop())
   get().localScreen?.getTracks().forEach((t) => t.stop())
+  get().localPreview?.getTracks().forEach((t) => t.stop())
   releaseMic()
   lastBytes.clear()
   watchers.clear()
@@ -1080,14 +1084,15 @@ async function switchCamera() {
 }
 
 export async function toggleScreen() {
-  const { localScreen } = get()
+  const { localScreen, localPreview } = get()
   if (localScreen) {
     localScreen.getTracks().forEach((t) => t.stop())
+    localPreview?.getTracks().forEach((t) => t.stop())
     for (const peer of peers.values()) {
       dropSenders(peer, peer.screenSenders)
       peer.screenSenders = []
     }
-    set({ localScreen: null })
+    set({ localScreen: null, localPreview: null })
     sendState({ screen: false, screenStream: null })
     return
   }
@@ -1109,7 +1114,7 @@ export async function toggleScreen() {
     const stream = await askMedia('screen', () => navigator.mediaDevices.getDisplayMedia(options))
     if (!get().roomId || get().localScreen) return stream.getTracks().forEach((t) => t.stop())
     applyScreenMode(stream)
-    set({ localScreen: stream })
+    set({ localScreen: stream, localPreview: makePreview(stream) })
     sendState({ screen: true, screenStream: stream.id })
     for (const peer of peers.values()) for (const t of stream.getTracks()) peer.screenSenders.push(peer.pc.addTrack(t, stream))
     tuneScreenSenders()
@@ -1129,6 +1134,23 @@ export async function toggleScreen() {
     }
   } finally {
     screenBusy = false
+  }
+}
+
+/**
+ * Своя плитка показывает не сам захват (рисовать 1080p 30 к/с ради окошка — лишняя работа процессору и видеокарте),
+ * а его лёгкую копию: та же картинка, но не больше 360p и 5 к/с. Копия живёт, пока идёт демонстрация.
+ * Не получилось (старый браузер) — плитка покажет сам захват, как раньше
+ */
+function makePreview(stream: MediaStream): MediaStream | null {
+  const track = stream.getVideoTracks()[0]
+  if (!track) return null
+  try {
+    const clone = track.clone()
+    void clone.applyConstraints({ height: { max: 360 }, frameRate: { max: 5 } }).catch(() => {})
+    return new MediaStream([clone])
+  } catch {
+    return null
   }
 }
 

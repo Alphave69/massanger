@@ -279,7 +279,8 @@ function Tile({ member, roomId, focused, onToggleFocus, onUnfocus, onFullscreen,
   const user = useChat((s) => s.users[member.userId])
   const speaking = useVoice((s) => Boolean(s.speaking[member.userId]))
   const sharing = member.screen
-  const screen = useVoice((s) => (!sharing ? null : isMe ? s.localScreen : (s.remoteStreams[member.screenStream ?? ''] ?? null)))
+  // своя демонстрация — лёгкой копией (до 360p, 5 к/с): полный захват в своей плитке — лишняя работа процессору
+  const screen = useVoice((s) => (!sharing ? null : isMe ? (s.localPreview ?? s.localScreen) : (s.remoteStreams[member.screenStream ?? ''] ?? null)))
   const camera = useVoice((s) => (!member.video ? null : isMe ? s.localCamera : (s.remoteStreams[member.cameraStream ?? ''] ?? null)))
   // своя камера, переключённая на лету (та же MediaStream с новой дорожкой), — видео надо перезапустить
   const rev = useVoice((s) => (isMe ? s.cameraRev : 0))
@@ -368,8 +369,8 @@ function Tile({ member, roomId, focused, onToggleFocus, onUnfocus, onFullscreen,
           {sharing && <span className="tile__wait">Ждём картинку…</span>}
         </div>
       )}
-      {/* показывает экран и включил камеру — камера окошком в углу */}
-      {sharing && camera && (
+      {/* показывает экран и включил камеру — камера окошком в углу (у себя её не рисуем: экономим процессор, кнопка камеры и так горит) */}
+      {sharing && camera && !isMe && (
         <div className="tile__pip">
           <VideoView stream={camera} rev={rev} mirrored={isMe} contain={false} />
         </div>
