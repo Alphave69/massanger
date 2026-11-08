@@ -39,11 +39,10 @@ const NAV: NavGroup[] = [
       { id: 'notifications', label: 'Уведомления', icon: Bell },
     ],
   },
-  {
-    group: 'Разработчикам',
-    items: [{ id: 'bots', label: 'Боты', icon: Bot }],
-  },
 ]
+
+/** Платформа ботов ещё обкатывается — пока раздел видят только админы приложения */
+const BOTS: NavGroup = { group: 'Разработчикам', items: [{ id: 'bots', label: 'Боты', icon: Bot }] }
 
 /** Открывается пасхалкой «Разработчик» */
 const LAB: NavGroup = { group: 'Секретное', items: [{ id: 'lab', label: 'Лаборатория', icon: FlaskConical }] }
@@ -82,9 +81,9 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
 
   if (!section || !me) return null
   // Закрытые разделы без доступа не открываем, даже если попросили
-  const allowed = section === 'admin' ? me.admin : section === 'lab' ? devMode : true
+  const allowed = section === 'admin' || section === 'bots' ? me.admin : section === 'lab' ? devMode : true
   const Content = SECTIONS[allowed ? section : 'account']
-  const nav = [...NAV, ...(devMode ? [LAB] : []), ...(me.admin ? [ADMIN] : [])]
+  const nav = [...NAV, ...(devMode ? [LAB] : []), ...(me.admin ? [BOTS, ADMIN] : [])]
 
   return (
     <div ref={rootRef} className={`settings zoomed${mobile ? (list ? ' is-list' : ' is-section') : ''}`} role="dialog" aria-modal="true" aria-label="Настройки">

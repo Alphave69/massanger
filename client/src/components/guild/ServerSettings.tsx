@@ -20,6 +20,7 @@ export function ServerSettings() {
   const state = useUi((s) => s.serverSettings)
   const guild = useChat((s) => (state ? s.guilds.find((g) => g.id === state.guildId) : undefined))
   const meId = useChat((s) => s.me?.id)
+  const appAdmin = useChat((s) => Boolean(s.me?.admin))
   const list = useUi((s) => s.settingsList)
   const mobile = useIsMobile()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -47,7 +48,8 @@ export function ServerSettings() {
     roles: can(guild, 'MANAGE_ROLES'),
     channels: can(guild, 'MANAGE_CHANNELS'),
     members: true,
-    bots: can(guild, 'MANAGE_SERVER'),
+    // боты ещё обкатываются — пока только админам приложения
+    bots: appAdmin && can(guild, 'MANAGE_SERVER'),
     invite: can(guild, 'CREATE_INVITE'),
   }
   // Права могли забрать прямо сейчас — тогда возвращаемся в «Обзор»

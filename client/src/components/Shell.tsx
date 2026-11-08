@@ -230,10 +230,11 @@ export function Shell({ onLogout }: Props) {
   )
 
   // Открыли по ссылке ?addbot=<id> — когда всё загрузилось, предлагаем добавить бота на один из своих серверов
+  // (платформа ботов обкатывается — ссылку понимают пока только админы приложения)
   useEffect(() => {
     if (!ready) return
     const botId = takeAddBotLink()
-    if (botId) ui.openBotModal({ botId })
+    if (botId && useChat.getState().me?.admin) ui.openBotModal({ botId })
   }, [ready])
 
   // Окно сузилось до телефонного — правая колонка не должна сразу закрывать чат
