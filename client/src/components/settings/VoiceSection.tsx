@@ -248,19 +248,15 @@ function MicTest({ onError }: { onError: (text: string | null) => void }) {
         stream.getTracks().forEach((t) => t.stop())
         return
       }
-      onError(notes[0] ?? null)
       const label = stream.getAudioTracks()[0]?.label || 'микрофон без названия'
       setOpened(label)
       ctx = audioContext48k()
       if (s.outputDeviceId && (ctx as SinkCapable).setSinkId) await (ctx as SinkCapable).setSinkId!(s.outputDeviceId).catch(() => {})
       // Та же цепочка, что в звонке: полоска показывает голос уже после RNNoise
-      let denoise: Awaited<ReturnType<typeof createDenoise>> | null = null
-      if (s.noiseSuppression === 'strong') {
-        denoise = await createDenoise(ctx).catch(() => null)
-        if (denoise) setOpened(`${label} · RNNoise`)
-        else notes.push('Усиленное шумоподавление не загрузилось — проверяем со стандартным')
-        onError(notes[0] ?? null)
-      }
+      const denoise = s.noiseSuppression === 'strong' ? await createDenoise(ctx).catch(() => null) : null
+      if (denoise) setOpened(`${label} · RNNoise`)
+      else if (s.noiseSuppression === 'strong') notes.push('Усиленное шумоподавление не загрузилось — проверяем со стандартным')
+      onError(notes[0] ?? null)
       // Пока ждали устройство вывода и модель, проверку могли остановить — тогда всё уже закрыто
       if (cancelled) return denoise?.destroy()
       const source = ctx.createMediaStreamSource(stream)
