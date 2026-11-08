@@ -14,7 +14,12 @@
 - **Чат:** пузыри сообщений, группировка, разделители по дням, «печатает…», анимации появления.
 - **Фото, видео и файлы:** скрепка, перетаскивание и вставка из буфера; фото — сеткой с просмотром на весь экран, видео и аудио — плеером, остальное — карточкой «скачать».
 - **Свой профиль:** аватарка (в том числе живая GIF), баннер и неброский цвет профиля.
-- Голосовые каналы пока заглушка, это следующий этап.
+- **Голос и видео:** голосовые каналы и звонки в личке (WebRTC «каждый с каждым», при плохой сети — через наш TURN-сервер), выбор микрофона и камеры, проверка микрофона, камера, демонстрация экрана со звуком (несколько демонстраций рядом, «крупно», во весь экран), громкость каждого человека и его демонстрации отдельно, меню участника (заглушить, модерация).
+- **Роли и права** как в Discord: роли с цветами и правами, исключения по каналам, упоминания @ник / @роль / @everyone, модерация.
+- **Темы:** 16 тем, свой акцентный цвет, компактный режим; телефон — отдельная раскладка со свайпами, можно установить как приложение (PWA).
+- **Значки и пасхалки** за активность.
+- **Приложение для Windows** (Electron): своя рамка окна, трей, уведомления, само обновляется с сайта.
+- **Боты:** платформа для ботов (Bot API, токены, слэш-команды) — сервер готов, интерфейс обкатывается, см. [docs/BOTS.md](docs/BOTS.md).
 
 ## Стек
 
@@ -22,7 +27,9 @@
 | ------ | ------------------------------------------------------------------ |
 | client | React 19, TypeScript, Vite, zustand, lucide-react, шрифты локально |
 | server | Node.js, Express 5, Socket.IO, JWT, bcrypt                         |
-| данные | JSON-файл `server/data/db.json` (позже — БД)                       |
+| голос  | WebRTC (mesh) + coturn (TURN) на том же VPS                        |
+| desktop| Electron 44, electron-updater (обновления с сайта)                 |
+| данные | JSON-файл `server/data/db.json` + `server/data/uploads/` (файлы)   |
 
 ## Почта (коды подтверждения)
 
@@ -58,29 +65,32 @@ JWT_SECRET=какой-то-длинный-секрет npm start   # http://loca
 
 ```
 client/src/
-  components/
-    ParticleSphere.tsx   фоновая сфера (canvas): режимы hero / ambient
-    MiniSphere.tsx       маленькая сфера — значок «Личное», пустые экраны
-    AuthPage.tsx         вход / регистрация
-    Shell.tsx            каркас приложения
-    Dock.tsx             колонка слева: личное + серверы
-    GuildSidebar.tsx     каналы сервера
-    HomeSidebar.tsx      друзья + личные сообщения
-    FriendsPage.tsx      друзья, заявки, добавление
-    ChatView.tsx         чат (каналы и лички)
-    MemberList.tsx       участники сервера
-    ProfileView.tsx      профиль (карточка и правая колонка)
-    UserBar.tsx          своя панель + выбор статуса
+  components/            интерфейс: Shell (каркас), Dock, GuildSidebar, HomeSidebar, ChatView,
+                         MemberList, ProfileCard/ProfileView, UserBar, AuthPage, landing/ (сайт и «Скачать»),
+                         chat/ (сообщения, вложения, меню, просмотр фото), voice/ (сцена звонка, плитки, меню),
+                         guild/ (настройки сервера, роли, каналы, участники), settings/ (настройки),
+                         badges/, eggs/, bots/
   lib/
     api.ts               REST-клиент и типы
-    store.ts             состояние (zustand)
-    realtime.ts          Socket.IO, уведомления, авто-«не активен»
-    fx.ts                импульс сферы, звук, подсветка рамок
-  styles/                global / auth / app
+    store.ts             состояние чата (zustand), realtime.ts — Socket.IO и переподключение
+    voice.ts             голос, камера, демонстрация экрана (WebRTC)
+    settings.ts          настройки «под себя», themes.ts — темы и подбор акцента
+    uploads.ts           загрузка файлов, mentions.ts / linkify.ts — упоминания и ссылки
+    swipe.ts, mobile.ts  телефон
+  styles/                CSS: global (токены), app, messages, voice, settings, themes, media, mobile …
 server/src/
-  index.ts               REST + Socket.IO, статусы, друзья, лички
-  auth.ts                пароли и JWT
-  store.ts               хранилище
+  index.ts               REST + Socket.IO: вход, профили, друзья, лички, присутствие
+  store.ts               хранилище (JSON), миграции
+  auth.ts                пароли, JWT; codes.ts, mail.ts — коды и письма
+  guilds.ts, roles.ts, permissions.ts, groups.ts, admin.ts   серверы, роли и права, группы, админка
+  messages.ts, mentions.ts, spam.ts   сообщения, упоминания, анти-спам
+  voice.ts               сигналинг голоса/видео/экрана, TURN
+  uploads.ts, metadata.ts, downloads.ts   файлы (лимиты, EXIF/GPS), раздача приложения для Windows
+  bots.ts, botApi.ts, botGateway.ts, interactions.ts   платформа ботов
+desktop/                 приложение для Windows (Electron): main.js, picker.html (выбор экрана), titlebar
+deploy/                  setup.sh, update.sh, backup.sh, Caddy, coturn, systemd
+docs/BOTS.md             как писать ботов; sdk/nuntius-bot — библиотека для ботов
+tools/claude-hud         отдельная утилита для разработки (дашборд Claude Code)
 ```
 
 ## Чтобы работало без твоего ПК
