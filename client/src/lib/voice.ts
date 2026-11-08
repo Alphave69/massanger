@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Socket } from 'socket.io-client'
 import { useSettings, type Settings } from './settings'
 import { chat, useChat } from './store'
-import { desktopNotify, tone, toneLoop } from './fx'
+import { desktopNotify, pauseGlow, tone, toneLoop } from './fx'
 import { ui } from './ui'
 import { can, guildOfChannel } from './perms'
 import { isDesktopApp } from './platform'
@@ -852,9 +852,10 @@ function updateRingtone() {
   }
 }
 
-useVoice.subscribe(() => {
+useVoice.subscribe((s, prev) => {
   updateCalling()
   updateRingtone()
+  if (s.status !== prev.status) pauseGlow(s.status === 'connected')
 })
 
 // ============ публичные действия ============

@@ -7,10 +7,12 @@ interface Props {
   /** Цвет точек (по умолчанию — текущий цвет текста) */
   color?: string
   className?: string
+  /** Стоит на месте (в звонке процессор нужнее видео) — рисуется один раз */
+  paused?: boolean
 }
 
 /** Маленькая вращающаяся сфера из точек — фирменный значок. Ускоряется при наведении. */
-export function MiniSphere({ size = 28, dots = 90, color, className }: Props) {
+export function MiniSphere({ size = 28, dots = 90, color, className, paused }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -58,7 +60,7 @@ export function MiniSphere({ size = 28, dots = 90, color, className }: Props) {
     const gap = isPhoneDevice() ? 32 : 0
     let last = 0
     const draw = (now: number) => {
-      if (!visible || now - last < gap) {
+      if (!paused && (!visible || now - last < gap)) {
         raf = requestAnimationFrame(draw)
         return
       }
@@ -82,7 +84,7 @@ export function MiniSphere({ size = 28, dots = 90, color, className }: Props) {
         ctx.arc(c + x1 * R, c + y2 * R, Math.max(0.5, size / 56 + depth * (size / 40)), 0, Math.PI * 2)
         ctx.fill()
       }
-      raf = requestAnimationFrame(draw)
+      if (!paused) raf = requestAnimationFrame(draw)
     }
     raf = requestAnimationFrame(draw)
 
@@ -92,7 +94,7 @@ export function MiniSphere({ size = 28, dots = 90, color, className }: Props) {
       host.removeEventListener('pointerenter', enter)
       host.removeEventListener('pointerleave', leave)
     }
-  }, [size, dots, color])
+  }, [size, dots, color, paused])
 
   return <canvas ref={ref} className={className} style={{ width: size, height: size }} aria-hidden="true" />
 }

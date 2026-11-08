@@ -35,9 +35,11 @@ function layoutFor(mode: SphereMode, w: number, h: number): Layout {
   const wide = w >= 900
   // В приложении яркость берётся из настроек («Внешний вид»), можно и совсем выключить
   const { sphere, sphereBrightness } = useSettings.getState()
-  // Показываем экран или камеру — сфера гаснет: процессор нужнее кодировщику видео
-  const { localScreen, localCamera } = useVoice.getState()
-  const ambientA = sphere && !localScreen && !localCamera ? sphereBrightness : 0
+  // Показываем экран или камеру, или в нашем звонке кто-то показывает экран — сфера гаснет:
+  // процессор нужнее кодировщику и декодеру видео
+  const { localScreen, localCamera, roomId, rooms } = useVoice.getState()
+  const video = Boolean(localScreen || localCamera) || (roomId !== null && (rooms[roomId]?.some((m) => m.screen) ?? false))
+  const ambientA = sphere && !video ? sphereBrightness : 0
   if (mode === 'hero') {
     return wide
       ? { cx: w * 0.34, cy: h / 2, r: Math.min(w * 0.22, h * 0.36), a: 1 }
