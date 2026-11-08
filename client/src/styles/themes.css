@@ -1,8 +1,23 @@
 /* =====================================================================
    Особые эффекты тем. Сами цвета тем — в lib/themes.ts: оттуда они попадают
    CSS-переменными на <html data-theme="…"> (и на .theme-scope — превью в настройках).
-   Тема действует лишь внутри приложения (data-themed): лендинг и вход — всегда чёрные.
+   Тема действует лишь внутри приложения (data-themed): лендинг и вход — всегда в «Мятном графите».
    ===================================================================== */
+
+/* ============ меньше прозрачности (системная настройка) ============ */
+/* Стекло становится почти сплошным, размытие и пятна на фоне выключаются */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --panel-a: 0.96 !important;
+    --panel-backdrop: none !important;
+    --pop-glass: rgb(var(--pop-rgb) / 0.98);
+    --blur-pop: none;
+  }
+
+  .blob {
+    display: none;
+  }
+}
 
 /* ============ Ретро-терминал ============ */
 
@@ -30,6 +45,27 @@
 
 :root[data-themed][data-tone='light'] {
   color-scheme: light;
+  /* на светлом подкрашенные акцентом пилюли — бледнее, иначе текст акцента на них теряет контраст */
+  --accent-tint: rgb(var(--accent-rgb) / 0.11);
+  --accent-tint-2: rgb(var(--accent-rgb) / 0.18);
+  --hover: rgb(var(--fg-rgb) / 0.05);
+  --hover-2: rgb(var(--fg-rgb) / 0.09);
+  /* стекло на светлом — белёсый иней: кромка белая, а не «светлее фона» */
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --edge-2: inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+
+/* на светлом пятна слабее и оба в оттенок акцента (тёмный акцент иначе затемнял бы иней); блик панелей — белый */
+:root[data-themed][data-tone='light'] .blob--a {
+  background: radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 0.16), transparent 62%);
+}
+
+:root[data-themed][data-tone='light'] .blob--b {
+  background: radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 0.1), transparent 62%);
+}
+
+:root[data-themed][data-tone='light'] .panel {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.5), transparent 140px), var(--panel);
 }
 
 /* Цвета ролей подбирают под чёрный фон (бывает и белый) — на светлом их темним, чтобы имя читалось.
@@ -49,10 +85,10 @@
   color: color-mix(in oklab, var(--mention) 55%, rgb(var(--fg-rgb)));
 }
 
-/* @Роль в своём пузыре: на цветном акценте (розовом, синем…) цвет роли сильнее уводим к цвету текста на акценте.
-   В «Чёрной» с белым акцентом остаётся как было (messages.css) */
-:root[data-themed]:is(:not([data-theme='black']), [data-accent='custom']) .mgroup--mine .mention--role.has-color {
-  color: color-mix(in oklab, var(--mention) 25%, var(--on-accent));
+/* @Роль в своём пузыре: пузырь лишь подкрашен акцентом, поэтому цвет роли читается почти как у чужих —
+   чуть сдвигаем к цвету текста пузыря, чтобы не спорил с подложкой */
+:root[data-themed] .mgroup--mine .mention--role.has-color {
+  color: color-mix(in oklab, var(--mention) 70%, var(--on-accent));
 }
 
 :root[data-themed][data-tone='light'] .members__group--role .side__label {
@@ -71,12 +107,15 @@
 }
 
 /* ============ свои сообщения в нейтральном цвете (настройка) ============ */
-/* Внутри своего пузыря «акцент» — это цвет пузыря: всё вложенное (ответы, пересылки, время) перекрашивается само */
+/* Внутри своего пузыря «акцент» — это цвет пузыря: всё вложенное (ответы, пересылки, время) перекрашивается само.
+   По умолчанию пузырь подкрашен акцентом (app.css), здесь — нейтральный вариант */
 
 :root[data-themed][data-own='neutral'] .mgroup--mine .bubble:not(.bubble--editing) {
   --accent-rgb: var(--own-n-rgb);
   --on-accent-rgb: var(--own-n-ink-rgb);
   --accent: rgb(var(--own-n-rgb));
   --on-accent: rgb(var(--own-n-ink-rgb));
-  border-color: rgb(var(--own-edge-rgb) / 0.5);
+  background: rgb(var(--own-n-rgb));
+  color: rgb(var(--own-n-ink-rgb));
+  border-color: rgb(var(--own-edge-rgb) / 0.4);
 }

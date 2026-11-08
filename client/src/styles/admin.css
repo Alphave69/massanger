@@ -158,15 +158,14 @@
 }
 
 .adm-tile:hover .adm-tile__icon {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  transform: rotate(-10deg) scale(1.08);
-  box-shadow: 0 0 16px rgb(var(--glow-rgb) / calc(0.4 * var(--glow-k)));
+  background: var(--accent-tint);
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+  transform: rotate(-6deg) scale(1.05);
 }
 
 .adm-tile__value {
-  font: 700 26px/1 var(--display);
+  font: 700 26px/1 var(--font);
   letter-spacing: -0.03em;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -576,7 +575,7 @@
 }
 
 .adm-fact__v {
-  font: 700 15px/1.1 var(--display);
+  font: 700 15px/1.1 var(--font);
   letter-spacing: -0.02em;
   color: var(--text);
   white-space: nowrap;
@@ -873,7 +872,7 @@
   border-radius: calc(14px * var(--rk));
   border: 1px solid var(--line-2);
   background: var(--surface-3);
-  font: 700 14px var(--display);
+  font: 700 14px var(--font);
   color: var(--text);
   transition:
     border-radius 0.3s var(--ease-out),

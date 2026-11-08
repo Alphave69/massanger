@@ -32,7 +32,7 @@
 }
 
 .mgroup--mine .msg.is-active > .bubble {
-  box-shadow: 0 0 32px rgb(var(--glow-rgb) / calc(0.3 * var(--glow-k)));
+  border-color: rgb(var(--own-edge-rgb) / 0.6);
 }
 
 .msg.is-active .msg-actions,
@@ -60,14 +60,10 @@
 @keyframes msg-flash {
   0%,
   25% {
-    box-shadow:
-      0 0 0 2px var(--accent),
-      0 0 40px rgb(var(--glow-rgb) / calc(0.6 * var(--glow-k)));
+    box-shadow: 0 0 0 2px var(--sel-bg);
   }
   100% {
-    box-shadow:
-      0 0 0 2px transparent,
-      0 0 40px transparent;
+    box-shadow: 0 0 0 2px transparent;
   }
 }
 
@@ -82,10 +78,15 @@
   align-items: center;
   gap: 1px;
   padding: 2px;
-  border-radius: calc(11px * var(--rk));
+  border-radius: calc(10px * var(--rk));
   border: 1px solid var(--line-2);
-  background: var(--surface-2);
-  box-shadow: 0 8px 22px rgb(var(--shade-rgb) / calc(0.65 * var(--shade-k)));
+  background: var(--pop-glass);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
+  box-shadow:
+    var(--edge-2),
+    var(--shadow-pop);
+  animation: fade-in var(--t-fast) ease;
 }
 
 .mgroup--mine .msg-actions__bar {
@@ -110,9 +111,8 @@
 
 .msg-actions__bar .msg-actions__btn--danger:hover,
 .msg-actions__bar .msg-actions__btn--danger.is-armed {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 0 16px rgb(var(--glow-rgb) / calc(0.45 * var(--glow-k)));
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .msg-actions__bar .msg-actions__btn--danger.is-armed {
@@ -130,19 +130,21 @@
   position: fixed;
   width: 236px;
   padding: 6px;
-  border-radius: calc(16px * var(--rk));
-  background: var(--pop);
+  border-radius: calc(14px * var(--rk));
+  background: var(--pop-glass);
   border: 1px solid var(--line-2);
+  -webkit-backdrop-filter: var(--blur-pop);
+  backdrop-filter: var(--blur-pop);
   box-shadow:
-    0 22px 54px rgb(var(--shade-rgb) / calc(0.85 * var(--shade-k))),
-    0 0 34px rgb(var(--glow-rgb) / calc(0.07 * var(--glow-k)));
-  animation: msg-menu-in 0.18s var(--ease-out);
+    var(--edge-2),
+    var(--shadow-pop);
+  animation: msg-menu-in 0.24s var(--ease-spring);
 }
 
 @keyframes msg-menu-in {
   from {
     opacity: 0;
-    transform: scale(0.94);
+    transform: translateY(-6px) scale(0.95);
   }
 }
 
@@ -184,10 +186,8 @@
 }
 
 .msg-menu__react.is-mine {
-  background: rgb(var(--fg-rgb) / 0.12);
-  box-shadow:
-    inset 0 0 0 1px rgb(var(--fg-rgb) / 0.7),
-    0 0 14px rgb(var(--glow-rgb) / calc(0.28 * var(--glow-k)));
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 
 .msg-menu__react--more {
@@ -232,14 +232,13 @@
 .msg-menu__item:hover,
 .msg-menu__item:focus-visible {
   outline: none;
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 0 18px rgb(var(--glow-rgb) / calc(0.28 * var(--glow-k)));
+  background: var(--hover-2);
+  color: var(--text);
 }
 
 .msg-menu__item:hover > svg,
 .msg-menu__item:focus-visible > svg {
-  color: var(--on-accent);
+  color: var(--text);
 }
 
 .msg-menu__item.is-done {
@@ -251,24 +250,26 @@
   animation: pop-in 0.3s var(--ease-spring);
 }
 
-/* удалить: в монохроме «опасное» — белый текст, а взведённое — инверсия со свечением */
+/* удалить: «опасное» — красным, взведённое («точно?») — на красной подложке */
 .msg-menu__item--danger {
-  color: var(--text);
+  color: var(--danger);
 }
 
 .msg-menu__item--danger > svg {
-  color: var(--text-2);
+  color: var(--danger);
 }
 
+.msg-menu__item--danger:hover,
+.msg-menu__item--danger:focus-visible,
 .msg-menu__item--danger.is-armed {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 0 22px rgb(var(--glow-rgb) / calc(0.5 * var(--glow-k)));
-  animation: pop-in 0.3s var(--ease-spring);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
+.msg-menu__item--danger:hover > svg,
+.msg-menu__item--danger:focus-visible > svg,
 .msg-menu__item--danger.is-armed > svg {
-  color: var(--on-accent);
+  color: var(--danger);
 }
 
 .msg-menu__item--dev {
@@ -297,7 +298,7 @@
   top: 0;
   z-index: 1;
   padding: 7px 6px 5px;
-  background: var(--pop);
+  background: var(--pop-glass);
   font: 500 10px/1 var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -334,8 +335,8 @@
 }
 
 .emoji-picker__btn.is-mine {
-  background: rgb(var(--fg-rgb) / 0.12);
-  box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.6);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 
 /* ============ реакции под сообщением ============ */
@@ -364,11 +365,12 @@
   align-items: center;
   gap: 6px;
   padding: 0 9px 0 7px;
-  border-radius: calc(99px * var(--rk));
+  border-radius: var(--r-pill);
   border: 1px solid var(--line-2);
-  background: rgb(var(--fg-rgb) / 0.04);
+  background: rgb(var(--fg-rgb) / 0.035);
   color: var(--text-2);
   font: 600 12px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
   transition:
     border-color 0.15s ease,
     background-color 0.15s ease,
@@ -391,14 +393,11 @@
   cursor: default;
 }
 
-/* своя реакция — белая рамка и свечение */
+/* своя реакция — подкрашена акцентом */
 .reaction.is-mine {
-  border-color: var(--accent);
-  background: rgb(var(--fg-rgb) / 0.1);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
   color: var(--text);
-  box-shadow:
-    0 0 0 1px rgb(var(--fg-rgb) / 0.25),
-    0 0 16px rgb(var(--glow-rgb) / calc(0.35 * var(--glow-k)));
 }
 
 .reaction.is-new {
@@ -471,11 +470,7 @@
   translate: -50% 4px;
   opacity: 0;
   pointer-events: none;
-  /* тёмное кольцо — чтобы подсказка не сливалась со своим (белым) пузырём */
-  box-shadow:
-    0 0 0 1px var(--black),
-    0 0 0 2px rgb(var(--fg-rgb) / 0.25),
-    0 0 20px rgb(var(--glow-rgb) / calc(0.35 * var(--glow-k)));
+  box-shadow: var(--shadow-pop);
   transition:
     opacity 0.15s ease,
     translate 0.2s var(--ease-out);
@@ -664,13 +659,11 @@
   width: 540px;
   max-width: 100%;
   padding: 8px 12px 7px;
-  border-radius: calc(16px * var(--rk));
+  border-radius: calc(14px * var(--rk));
   background: var(--raise);
-  border-color: rgb(var(--fg-rgb) / 0.55);
+  border-color: rgb(var(--accent-rgb) / 0.6);
   color: var(--text);
-  box-shadow:
-    0 0 0 4px rgb(var(--fg-rgb) / 0.05),
-    0 0 30px rgb(var(--glow-rgb) / calc(0.12 * var(--glow-k)));
+  box-shadow: var(--ring);
   animation: fade-in 0.2s ease;
 }
 
@@ -732,7 +725,7 @@
   border: 1px solid var(--line-2);
   border-bottom: 0;
   border-radius: calc(14px * var(--rk)) calc(14px * var(--rk)) 0 0;
-  background: rgb(var(--fg-rgb) / 0.045);
+  background: rgb(var(--bg-rgb) / 0.3);
   font-size: 12.5px;
   color: var(--text-3);
   animation: reply-bar-in 0.25s var(--ease-out);
@@ -773,8 +766,8 @@
 }
 
 .reply-bar__close:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--hover-2);
+  color: var(--text);
 }
 
 .reply-bar__close[data-tip]::before {
@@ -866,14 +859,14 @@
 .fwd-target__go {
   flex: none;
   padding: 6px 11px;
-  border-radius: calc(9px * var(--rk));
-  background: var(--accent);
-  color: var(--on-accent);
+  border-radius: var(--r-pill);
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-ink);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   opacity: 0;
   transform: translateX(6px);
-  box-shadow: 0 0 16px rgb(var(--glow-rgb) / calc(0.35 * var(--glow-k)));
   transition:
     opacity 0.15s ease,
     transform 0.25s var(--ease-out);
@@ -918,10 +911,10 @@ button.mention:hover {
   background: color-mix(in srgb, var(--mention) 16%, transparent);
 }
 
-/* зовут меня — плашка ярче */
+/* зовут меня — плашка в цвет акцента */
 .mention.is-me {
-  background: var(--line-2);
-  box-shadow: inset 0 0 0 1px var(--line-3);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 /* в своём (белом) пузыре — тёмные плашки */
@@ -949,14 +942,13 @@ button.mention:hover {
   bottom: 3px;
   width: 3px;
   border-radius: 3px;
-  background: var(--accent, var(--text));
-  box-shadow: 0 0 10px rgb(var(--glow-rgb, 255 255 255) / calc(0.55 * var(--glow-k, 1)));
+  background: var(--sel-bg);
   pointer-events: none;
 }
 
 .msg.is-mention > .bubble {
-  background: linear-gradient(var(--hover), var(--hover)), var(--bubble);
-  border-color: var(--line-3);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bubble);
+  border-color: var(--accent-line);
 }
 
 /* «@» у канала в списке и у сервера в колонке слева */
@@ -971,8 +963,7 @@ button.mention:hover {
   background: var(--accent, var(--text));
   color: var(--on-accent, var(--black));
   font: 700 10.5px/1 var(--mono);
-  box-shadow: 0 0 12px rgb(var(--glow-rgb, 255 255 255) / calc(0.55 * var(--glow-k, 1)));
-  animation: pop-in 0.4s var(--ease-spring);
+  animation: pop-in var(--t-slow) var(--ease-spring);
 }
 
 .dock__badge--mention {
@@ -1013,30 +1004,26 @@ button.mention:hover {
 
 /* ============ ссылки и код в сообщениях ============ */
 
-/* ссылка светится: цвет акцента, подчёркивание и мягкое свечение; при наведении — ярче */
+/* ссылка — читаемым акцентом с подчёркиванием; при наведении — подложка */
 .msg-link {
-  color: var(--accent, var(--text));
+  color: var(--accent-ink, var(--text));
   font-weight: 500;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
   text-underline-offset: 3px;
-  text-shadow: 0 0 10px rgb(var(--glow-rgb, 255 255 255) / calc(0.45 * var(--glow-k, 1)));
   border-radius: 4px;
   overflow-wrap: anywhere;
   /* долгое нажатие на телефоне — наше меню («Копировать ссылку»), а не системное */
   -webkit-touch-callout: none;
   transition:
-    text-decoration-color 0.15s ease,
-    text-shadow 0.2s ease,
-    background-color 0.15s ease;
+    text-decoration-color var(--t-fast) ease,
+    background-color var(--t-fast) ease;
 }
 
 .msg-link:hover {
   text-decoration-color: currentColor;
-  text-decoration-thickness: 2px;
-  background: var(--hover);
-  text-shadow: 0 0 14px rgb(var(--glow-rgb, 255 255 255) / calc(0.8 * var(--glow-k, 1)));
+  background: var(--accent-soft);
 }
 
 .msg-link:focus-visible {
@@ -1044,10 +1031,9 @@ button.mention:hover {
   outline-offset: 1px;
 }
 
-/* в своём пузыре (он цвета акцента) — цветом текста пузыря, без свечения */
+/* в своём (подкрашенном) пузыре ссылка остаётся акцентной: --accent-ink там не подменяется */
 .mgroup--mine .msg-link {
-  color: var(--on-accent, var(--black));
-  text-shadow: none;
+  color: var(--accent-ink, var(--text));
 }
 
 .mgroup--mine .msg-link:hover {
@@ -1059,7 +1045,7 @@ button.mention:hover {
 .msg-pre {
   font-family: var(--mono);
   border: 1px solid var(--line);
-  background: rgb(var(--shade-rgb, 0 0 0) / 0.35);
+  background: rgb(var(--bg-rgb, 0 0 0) / 0.45);
 }
 
 .msg-code {
@@ -1096,11 +1082,11 @@ button.mention:hover {
   gap: 12px;
   margin: 0 12px 8px;
   padding: 9px 8px 9px 10px;
-  border-radius: 16px;
+  border-radius: calc(14px * var(--rk));
   border: 1px solid var(--line-2);
   background: var(--raise);
-  box-shadow: 0 0 28px rgb(var(--glow-rgb, 255 255 255) / calc(0.08 * var(--glow-k, 1)));
-  animation: slow-in 0.45s var(--ease-spring);
+  box-shadow: var(--shadow-card);
+  animation: slow-in 0.3s var(--ease-out);
 }
 
 @keyframes slow-in {
@@ -1121,7 +1107,6 @@ button.mention:hover {
   border: 2px solid var(--line-2);
   color: var(--text);
   font: 700 14px/1 var(--mono);
-  box-shadow: 0 0 14px rgb(var(--glow-rgb, 255 255 255) / calc(0.35 * var(--glow-k, 1)));
 }
 
 /* колечко обратного отсчёта: тает по часовой стрелке */

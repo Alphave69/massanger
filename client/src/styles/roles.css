@@ -58,8 +58,8 @@
 }
 
 .role-chip__x:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 /* «+ роль» */
@@ -171,12 +171,12 @@
 }
 
 .role-menu__item:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--hover-2);
+  color: var(--text);
 }
 
 .role-menu__item:hover .role-dot--none {
-  border-color: var(--on-accent);
+  border-color: var(--text-2);
 }
 
 /* ============ «Обзор»: мои роли и права ============ */
@@ -377,7 +377,7 @@
 
 .role-head__text h3 {
   margin: 0;
-  font: 700 18px/1.2 var(--display);
+  font: 700 18px/1.2 var(--font);
   letter-spacing: -0.02em;
   color: var(--role, var(--text));
 }
@@ -465,9 +465,9 @@
 }
 
 .role-tabs__tab.is-active {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 0 18px rgb(var(--glow-rgb) / calc(0.3 * var(--glow-k)));
+  background: var(--hover-2);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .role-body {
@@ -738,13 +738,13 @@
 }
 
 .role-member--add:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accent-tint);
+  color: var(--accent-ink);
 }
 
 .role-member--add:hover .role-member__login,
 .role-member--add:hover svg {
-  color: var(--on-accent);
+  color: var(--accent-ink);
 }
 
 .role-member__x {
@@ -1411,12 +1411,12 @@
 }
 
 .mod-menu__item:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--hover-2);
+  color: var(--text);
 }
 
 .mod-menu__item:hover:not(:disabled) small {
-  color: rgb(var(--on-accent-rgb) / 0.6);
+  color: var(--text-2);
 }
 
 .mod-menu__item:disabled {

@@ -71,7 +71,16 @@ export interface Settings {
   labNegative: boolean // «Негатив» — светлая тема наоборот
   labMirror: boolean // «Зазеркалье» — интерфейс зеркально
   labRetro: boolean // «Ретро-терминал» — зелёный фосфор
+
+  /** Версия вида по умолчанию, под которую настройки уже переведены (см. LOOK_VERSION в load) */
+  lookVersion: number
 }
+
+/**
+ * Версия вида по умолчанию. 1 — вместо «Чёрной» по умолчанию «Мятный графит»: тёмный графит, стеклянные
+ * панели с размытием, тонкие рамки. Сохранённые настройки старой версии переводим один раз при загрузке.
+ */
+const LOOK_VERSION = 1
 
 /** Телефон (палец и узкий экран): тяжёлый фон по умолчанию выключен, сфера рисуется экономнее */
 export function isPhoneDevice() {
@@ -87,18 +96,18 @@ export const DEFAULT_SETTINGS: Settings = {
   chatFontSize: 15,
   compact: false,
   sphere: !isPhoneDevice(),
-  sphereBrightness: 0.5,
+  sphereBrightness: 0.7,
   cursorGlow: true,
   reduceMotion: false,
-  theme: 'black',
+  theme: 'graphite-mint',
   accent: '',
   font: 'theme',
   radius: 'normal',
   avatarShape: 'circle',
   msgSpacing: 1,
   glowLevel: 1,
-  panelOpacity: 0.6,
-  panelBlur: 0,
+  panelOpacity: 0.35,
+  panelBlur: 10,
   clock24: true,
   clockSeconds: false,
   surfaceTint: 0,
@@ -132,6 +141,8 @@ export const DEFAULT_SETTINGS: Settings = {
   labNegative: false,
   labMirror: false,
   labRetro: false,
+
+  lookVersion: LOOK_VERSION,
 }
 
 const KEY = 'nuntius.settings'
@@ -139,7 +150,8 @@ const KEY = 'nuntius.settings'
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY)
-    const s = migrate(raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS })
+    const saved: Partial<Settings> | null = raw ? JSON.parse(raw) : null
+    const s = migrate(saved ? { ...DEFAULT_SETTINGS, ...saved, ...migrateLook(saved) } : { ...DEFAULT_SETTINGS })
     // «Ретро-терминал» из лаборатории теперь настоящая тема
     if (s.labRetro) return { ...s, labRetro: false, theme: 'retro' }
     return s
@@ -155,6 +167,24 @@ function migrate(s: Settings): Settings {
   if (typeof ns === 'boolean') return { ...s, noiseSuppression: ns ? 'standard' : 'off' }
   if (ns !== 'off' && ns !== 'standard' && ns !== 'strong') return { ...s, noiseSuppression: DEFAULT_SETTINGS.noiseSuppression }
   return s
+}
+
+/**
+ * Один раз переводим сохранённые настройки на новый вид по умолчанию.
+ * Раньше по умолчанию была «Чёрная», и по сохранённому не понять, выбрали её нарочно или просто не трогали —
+ * поэтому «Чёрную» переводим на «Мятный графит» всем (вернуть можно в одно нажатие в «Внешнем виде»).
+ * Остальные темы не трогаем. Вместе с темой — старые значения по умолчанию плотности и размытия панелей
+ * и яркости сферы, если человек их не менял (старые 0.6 / 0 / 0.5 → стекло 0.35 / 10px / сфера 0.7).
+ * Размытие именно 10px: сильнее — и точки сферы за стеклом сливаются в туман.
+ */
+function migrateLook(saved: Partial<Settings>): Partial<Settings> {
+  if ((saved.lookVersion ?? 0) >= LOOK_VERSION) return {}
+  const patch: Partial<Settings> = { lookVersion: LOOK_VERSION }
+  if (saved.theme === undefined || saved.theme === 'black') patch.theme = 'graphite-mint'
+  if (saved.panelOpacity === undefined || saved.panelOpacity === 0.6) patch.panelOpacity = DEFAULT_SETTINGS.panelOpacity
+  if (saved.panelBlur === undefined || saved.panelBlur === 0) patch.panelBlur = DEFAULT_SETTINGS.panelBlur
+  if (saved.sphereBrightness === undefined || saved.sphereBrightness === 0.5) patch.sphereBrightness = DEFAULT_SETTINGS.sphereBrightness
+  return patch
 }
 
 export const useSettings = create<Settings>(load)
@@ -198,6 +228,10 @@ function applyLook(s: Settings) {
   root.dataset.own = s.ownBubble
   root.dataset.accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? 'custom' : 'theme'
   const colors: LookColors = { accent: s.accent, tint: s.surfaceTint }
+  // Телефон: размытие под панелями дорого для процессора — не больше 8px, а панели плотнее
+  const phone = isPhoneDevice()
+  const blur = phone ? Math.min(s.panelBlur, 8) : s.panelBlur
+  const panelA = phone ? Math.max(s.panelOpacity, 0.82) : s.panelOpacity
   const vars: Record<string, string> = {
     ...lookVars(theme, colors),
     '--rk': String(RADIUS[s.radius] ?? 1),
@@ -205,8 +239,8 @@ function applyLook(s: Settings) {
     '--msg-gap': String(s.msgSpacing),
     '--glow-user': String(s.glowLevel),
     '--bg-fx': String(s.bgEffects),
-    '--panel-a': String(s.panelOpacity),
-    '--panel-backdrop': s.panelBlur > 0 ? `blur(${s.panelBlur}px)` : 'none',
+    '--panel-a': String(panelA),
+    '--panel-backdrop': blur > 0 ? `blur(${blur}px) saturate(1.35)` : 'none',
   }
   if (s.font !== 'theme') vars['--font'] = FONTS[s.font]
   // Только внутри приложения (data-themed) и сильнее любых правил — поэтому такой длинный селектор
@@ -234,8 +268,8 @@ interface DesktopTheme {
   onAccent: string
   dark: boolean
 }
-const DESK_BLACK: DesktopTheme = { bg: '#000000', fg: '#ffffff', accent: '#ffffff', onAccent: '#000000', dark: true }
-let deskTheme = DESK_BLACK
+const DESK_DEFAULT: DesktopTheme = { bg: '#0a0c10', fg: '#dfe5ee', accent: '#3ecf8e', onAccent: '#06241a', dark: true }
+let deskTheme = DESK_DEFAULT
 let deskSent = ''
 
 const RADIUS: Record<Settings['radius'], number> = { sharp: 0.35, normal: 1, round: 1.5 }
@@ -247,7 +281,7 @@ const FONTS: Record<Exclude<Settings['font'], 'theme'>, string> = {
 }
 
 let previewsKey = ''
-let bgColor = '#000000'
+let bgColor = '#0a0c10'
 
 function lookStyle(id: string) {
   let el = document.getElementById(id) as HTMLStyleElement | null
@@ -260,7 +294,7 @@ function lookStyle(id: string) {
 }
 
 /**
- * Тема действует только внутри приложения: лендинг, вход и страница скачивания — всегда в фирменном чёрном.
+ * Тема действует только внутри приложения: лендинг, вход и страница скачивания — всегда в фирменном графите.
  * Включает App, когда показывает приложение.
  */
 let themed = false
@@ -273,8 +307,8 @@ export function setThemed(on: boolean) {
 /** Цвет системной полосы (телефон, PWA) и полоски заголовка приложения для Windows — под фон темы */
 function updateThemeColor() {
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', themed ? bgColor : '#000000')
-  const desk = themed ? deskTheme : DESK_BLACK
+  if (meta) meta.setAttribute('content', themed ? bgColor : '#0a0c10')
+  const desk = themed ? deskTheme : DESK_DEFAULT
   const key = JSON.stringify(desk)
   if (key === deskSent) return
   deskSent = key
@@ -293,7 +327,8 @@ useSettings.subscribe(apply)
 window.addEventListener('storage', (e) => {
   if (e.key !== KEY || !e.newValue) return
   try {
-    useSettings.setState(migrate({ ...DEFAULT_SETTINGS, ...JSON.parse(e.newValue) }))
+    const saved: Partial<Settings> = JSON.parse(e.newValue)
+    useSettings.setState(migrate({ ...DEFAULT_SETTINGS, ...saved, ...migrateLook(saved) }))
   } catch {
     // битое значение — игнорируем
   }

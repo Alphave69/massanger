@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Check, MessageCircle, Send, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import { acceptFriend, openDmWith, removeFriend, sendFriendRequest } from '../lib/actions'
 import { STATUS_LABEL, isOnline } from '../lib/status'
@@ -47,6 +47,20 @@ const JOKES: Record<Exclude<FriendsTab, 'add'>, string[]> = {
   ],
 }
 
+/** Подложка выбранной вкладки едет за ней: меряем активную вкладку и отдаём CSS-переменным (--tab-x, --tab-w) */
+function useTabSlider(tab: string) {
+  const ref = useRef<HTMLElement>(null)
+  const [pos, setPos] = useState<{ x: number; w: number } | null>(null)
+  useLayoutEffect(() => {
+    const nav = ref.current
+    const el = nav?.querySelector<HTMLElement>('.tab.is-active')
+    if (!nav || !el) return setPos(null)
+    setPos({ x: el.offsetLeft - nav.clientLeft, w: el.offsetWidth })
+  }, [tab])
+  const style = pos ? ({ '--tab-x': `${pos.x}px`, '--tab-w': `${pos.w}px` } as CSSProperties) : undefined
+  return { ref, style, ready: pos !== null }
+}
+
 export function FriendsPage({ tab }: { tab: FriendsTab }) {
   const friends = useChat((s) => s.friends)
   const presence = useChat((s) => s.presence)
@@ -54,6 +68,7 @@ export function FriendsPage({ tab }: { tab: FriendsTab }) {
   const requests = friends.filter((f) => f.state === 'incoming').length
   const firstName = myName.trim().split(/\s+/)[0]
   const mobile = useIsMobile()
+  const slider = useTabSlider(tab)
 
   const setTab = (t: FriendsTab) => chat.setView({ kind: 'home', tab: t })
 
@@ -79,7 +94,7 @@ export function FriendsPage({ tab }: { tab: FriendsTab }) {
           <h2>Друзья</h2>
         </div>
         <span className="main__divider" />
-        <nav className="tabs">
+        <nav className={`tabs${slider.ready ? ' has-slider' : ''}`} ref={slider.ref} style={slider.style}>
           {TABS.map((t) => (
             <button key={t.id} className={`tab${tab === t.id ? ' is-active' : ''}`} onClick={() => setTab(t.id)}>
               {t.label}
