@@ -56,9 +56,11 @@ export function checkCode<T>(key: string, code: unknown): CodeCheck<T> {
     pending.delete(key)
     return { ok: false, error: 'Код устарел или не запрашивался — отправь новый' }
   }
-  if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) return { ok: false, error: 'Код — это 6 цифр из письма' }
+  // из письма код могли скопировать с пробелами, дефисом или вместе с текстом («Ваш код: 123 456») — оставляем только цифры
+  const digits = typeof code === 'string' ? code.replace(/\D/g, '') : ''
+  if (!/^\d{6}$/.test(digits)) return { ok: false, error: 'Код — это 6 цифр из письма' }
   p.attempts++
-  if (!timingSafeEqual(hash(code.trim()), p.codeHash)) {
+  if (!timingSafeEqual(hash(digits), p.codeHash)) {
     if (p.attempts >= MAX_ATTEMPTS) {
       pending.delete(key)
       return { ok: false, error: 'Слишком много неверных попыток — запроси новый код' }

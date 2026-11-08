@@ -192,6 +192,7 @@ function EmailBind({ onDone }: { onDone: () => void }) {
       onDone()
     } catch (err) {
       setError(errorText(err))
+      setCode('') // неверный код убираем — поле в фокусе, следующий можно сразу набрать или вставить
       setBusy(false)
     }
   }

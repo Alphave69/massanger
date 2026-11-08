@@ -111,6 +111,7 @@ function createWindow() {
     minWidth: 940,
     minHeight: 600,
     frame: false, // без белой рамки Windows — свою рисует titlebar.html
+    autoHideMenuBar: true, // меню приложения есть (ради Ctrl+C/V), но полоска меню не нужна — заголовок наш
     backgroundColor: '#000000', // без белой вспышки при запуске
     title: 'Nuntius',
     icon: ICON,
@@ -135,6 +136,7 @@ function createWindow() {
     },
   })
   view.setBackgroundColor('#000000')
+  win.setMenuBarVisibility(false)
   win.contentView.addChildView(view)
   layout()
   // размер окна поменялся любым способом (растянули, двойной клик по полоске, Win+↑) — подгоняем сайт
@@ -339,6 +341,16 @@ function contextMenuItems(wc, params) {
 
   // группы через разделители
   return groups.flatMap((group, i) => (i ? [{ type: 'separator' }, ...group] : group))
+}
+
+/**
+ * Меню приложения — только ради стандартных сочетаний правки во всех полях (Ctrl+C/V/X/A, Ctrl+Z, Shift+Insert):
+ * на Windows их обслуживает сам Chromium, а на macOS без такого меню копировать и вставлять нельзя вовсе.
+ * Полоска меню не показывается: окно без рамки, заголовок рисует titlebar.html. Правая кнопка в полях —
+ * отдельно, в contextMenuItems; F5, Ctrl+R и Ctrl+Shift+I — в before-input-event, сюда их не добавляем
+ */
+function buildAppMenu() {
+  return Menu.buildFromTemplate([{ label: 'Правка', role: 'editMenu' }])
 }
 
 function reloadSite() {
@@ -653,7 +665,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     config = loadConfig()
     nativeTheme.themeSource = 'dark' // тёмные системные меню
-    Menu.setApplicationMenu(null)
+    Menu.setApplicationMenu(buildAppMenu())
     setupPermissions()
     createWindow()
     buildTray()

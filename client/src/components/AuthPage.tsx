@@ -33,6 +33,8 @@ export function AuthPage({ onAuth, leaving }: Props) {
   const fail = (err: unknown) => {
     setError(err instanceof ApiError ? err.message : 'Что-то пошло не так')
     setBusy(false)
+    // неверный код из клеток убираем: поле остаётся в фокусе, следующий можно сразу набрать или вставить
+    if (step === 'verify' || step === 'reset') setCode('')
     // перезапускаем анимацию «тряски» карточки
     const form = formRef.current
     if (form) {
