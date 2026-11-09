@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Socket } from 'socket.io-client'
-import { useSettings, type Settings } from './settings'
+import { setSetting, useSettings, type Settings } from './settings'
 import { chat, useChat } from './store'
 import { desktopNotify, pauseGlow, tone, toneLoop } from './fx'
 import { ui } from './ui'
@@ -164,9 +164,29 @@ let iceServers: RTCIceServer[] = []
  * Нужно, когда прямой канал между людьми душат по дороге (видели 0,2 Мбит/с напрямую при свободном сервере).
  * Без TURN в настройках сервера так не соединиться вообще — тогда остаёмся на обычном режиме
  */
+const hasTurn = () => iceServers.some((x) => [x.urls].flat().some((u) => /^turns?:/.test(u)))
+
 function rtcConfig(): RTCConfiguration {
-  const hasTurn = iceServers.some((x) => [x.urls].flat().some((u) => /^turns?:/.test(u)))
-  return { iceServers, iceTransportPolicy: useSettings.getState().forceRelay && hasTurn ? 'relay' : 'all' }
+  return { iceServers, iceTransportPolicy: useSettings.getState().forceRelay && hasTurn() ? 'relay' : 'all' }
+}
+
+/** Сколько проверок подряд (раз в 2,5 с) моей демонстрации не хватает прямого канала */
+let starved = 0
+/** «Связь через сервер» сами включаем один раз за запуск: выключил руками — больше не трогаем */
+let relayTried = false
+
+/**
+ * Демонстрации напрямую не хватает интернета (та самая подпись на плашке) и за ~12 секунд не выправилось —
+ * делаем то, что советует настройка: включаем «Связь через сервер» (подписка на настройки перестроит соединения).
+ * Прямой путь между домашними провайдерами бывает узким при свободном сервере.
+ * shortcut: в режиме «Чётко» и в Firefox браузер причину «интернет» может не назвать — там тумблер по-прежнему руками
+ */
+function autoRelay(starving: boolean) {
+  starved = starving ? starved + 1 : 0
+  if (starved < 5 || relayTried || useSettings.getState().forceRelay || !hasTurn()) return
+  relayTried = true
+  chat.toast({ title: 'Связь через сервер', text: 'Демонстрации не хватало прямого канала — пустил звонок через сервер Nuntius. Вернуть можно в настройках голоса' })
+  setSetting('forceRelay', true)
 }
 const peers = new Map<string, Peer>()
 /** Как меня смотрит каждый зритель (он сам сообщает по voice:watch); нет записи — считаем, что крупно */
@@ -845,6 +865,7 @@ function startLoops() {
 function stopLoops() {
   timers.forEach((t) => window.clearInterval(t))
   timers = []
+  starved = 0
 }
 
 /** Прошлые счётчики байт — чтобы посчитать скорость за последние секунды */
@@ -885,16 +906,20 @@ async function measurePing() {
   const links: Record<string, PeerLink> = {}
   const { roomId, rooms, remoteStreams, localScreen } = get()
   const myScreenTrack = localScreen?.getVideoTracks()[0]?.id
+  let starving = false
   for (const peer of peers.values()) {
     try {
       const stats = await peer.pc.getStats()
       const link: PeerLink = { path: null }
+      /** Сколько, по оценке браузера, пролезает в канал до этого человека (бит/с); не сказал — считаем, что хватает */
+      let available = Infinity
       const member = roomId ? rooms[roomId]?.find((m) => m.userId === peer.userId) : undefined
       const theirScreenTrack = member?.screenStream ? remoteStreams[member.screenStream]?.getVideoTracks()[0]?.id : undefined
       stats.forEach((r) => {
         if (r.type === 'transport' && r.selectedCandidatePairId) {
           const pair = stats.get(r.selectedCandidatePairId)
           if (typeof pair?.currentRoundTripTime === 'number') rtts.push(pair.currentRoundTripTime * 1000)
+          if (typeof pair?.availableOutgoingBitrate === 'number') available = pair.availableOutgoingBitrate
           const local = pair && stats.get(pair.localCandidateId)
           const remote = pair && stats.get(pair.remoteCandidateId)
           if (local && remote) {
@@ -923,11 +948,15 @@ async function measurePing() {
         }
       })
       links[peer.userId] = link
+      // Упёрлись в канал, а не в наш же потолок битрейта: канал даёт заметно меньше, чем мы разрешили кодировщику
+      const cap = peer.screenSenders.find((s) => s.track?.kind === 'video')?.getParameters().encodings?.[0]?.maxBitrate
+      if (link.path === 'direct' && link.screenOut?.limit === 'bandwidth' && cap && available < cap * 0.7) starving = true
     } catch {
       // соединение закрылось — пропускаем
     }
   }
   set({ ping: rtts.length ? Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length) : null, links })
+  autoRelay(starving) // после set: переключение перестраивает соединения и само сбрасывает ping и links
 }
 
 function updateCalling() {
