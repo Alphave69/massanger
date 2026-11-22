@@ -41,6 +41,8 @@ export interface Settings {
   outputDeviceId: string
   inputVolume: number // 0 … 200 %
   outputVolume: number // 0 … 200 %
+  /** Громкость музыки в голосе, 0 … 100 % (поверх общей громкости) */
+  musicVolume: number
   inputMode: 'voice' | 'ptt'
   pttKey: string // KeyboardEvent.code
   sensitivity: number // 0 … 100 — порог голосовой активации
@@ -122,6 +124,7 @@ export const DEFAULT_SETTINGS: Settings = {
   outputDeviceId: '',
   inputVolume: 100,
   outputVolume: 100,
+  musicVolume: 40,
   inputMode: 'voice',
   pttKey: 'KeyV',
   sensitivity: 35,

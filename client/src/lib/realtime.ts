@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client'
 import { api, getToken, SYSTEM_AUTHOR, type DmView, type FriendEntry, type Guild, type Me, type Message, type Presence, type User } from './api'
 import { activeChannelId, chat, dmTitle, isDmChannel, useChat, type View } from './store'
 import { attachVoice, initVoice } from './voice'
+import { attachMusic } from './music'
 import { blip, desktopNotify, pulseSphere } from './fx'
 import { useSettings } from './settings'
 import { ui } from './ui'
@@ -65,6 +66,7 @@ export function connectRealtime(onUnauthorized: () => void) {
   })
   socket = s
   attachVoice(s)
+  attachMusic(s)
 
   let connectedBefore = false
   s.on('connect', () => {

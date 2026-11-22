@@ -208,6 +208,8 @@ ok "Открыты только нужные порты (сайт, голос, S
 
 say "Ежедневная копия базы и файлов"
 run chmod +x "$APP/deploy/backup.sh" "$APP/deploy/update.sh"
+# музыка в голосе: ffmpeg и yt-dlp (не поставятся — всё остальное работает)
+run bash "$APP/deploy/music-tools.sh" || true
 CRON_LINE="17 4 * * * root $APP/deploy/backup.sh"
 if [ "$DRY" = 1 ]; then echo "  [dry-run] /etc/cron.d/nuntius-backup: $CRON_LINE"; else echo "$CRON_LINE" >/etc/cron.d/nuntius-backup; fi
 # backup.sh копирует и db.json, и server/data/uploads (фото, видео, аватарки) — см. сам скрипт

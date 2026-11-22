@@ -303,6 +303,9 @@ async function ensureAudio() {
   applyVolumes()
 }
 
+/** Общий звук звонка — чтобы музыка (lib/music.ts) играла туда же; null — мы не в голосе и звук ещё не запускали */
+export const voiceOutput = () => (ctx && master ? { ctx, master } : null)
+
 async function applySink() {
   const c = ctx as SinkContext | null
   const id = useSettings.getState().outputDeviceId

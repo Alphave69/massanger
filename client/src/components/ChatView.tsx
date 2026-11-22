@@ -8,6 +8,7 @@ import { findEgg, introClick, isAprilFools } from '../lib/eggs'
 import { formatDay, formatStamp, MEMBERS, plural, sameDay } from '../lib/format'
 import { messageRights, msgUi, useMsgUi } from '../lib/msgActions'
 import { can, guildOfChannel, roleColor } from '../lib/perms'
+import { musicCommand } from '../lib/music'
 import { runBotCommand, sendMessage, sendTyping } from '../lib/realtime'
 import { STATUS_LABEL } from '../lib/status'
 import { activeChannelId, chat, dmTitle, presenceOf, useChat } from '../lib/store'
@@ -50,6 +51,9 @@ const COMMANDS: Command[] = [
   { name: 'tableflip', args: '[текст]', hint: 'Перевернуть стол (╯°□°)╯︵ ┻━┻' },
   { name: 'unflip', hint: 'Поставить стол на место ┬─┬ ノ( ゜-゜ノ)' },
   { name: 'lenny', hint: 'Загадочное лицо ( ͡° ͜ʖ ͡°)' },
+  { name: 'play', args: 'ссылка или название', hint: 'Музыка в голосовом канале, где ты сидишь' },
+  { name: 'skip', hint: 'Пропустить песню' },
+  { name: 'stop', hint: 'Выключить музыку и очистить очередь' },
 ]
 
 /** Пункт подсказки «/»: встроенная команда или команда бота */
@@ -705,6 +709,16 @@ function Composer({ channelId, placeholder, canAttach }: { channelId: string; pl
         setPicked(null)
         setBurst((n) => n + 1)
       }
+      ref.current?.focus()
+      return
+    }
+    // /play, /skip, /stop — музыка в голосе: не сообщение, а действие (lib/music.ts)
+    const music = files.items.length ? null : musicCommand(typed)
+    if (music) {
+      setSending(true)
+      const ok = await music
+      setSending(false)
+      if (ok) setValue((v) => (v.trim() === typed ? '' : v))
       ref.current?.focus()
       return
     }

@@ -2355,3 +2355,125 @@
 .cam-test + .notice {
   margin: 14px 0 0;
 }
+
+/* ============ музыка в голосе (окно «Музыка», строка в плашке «Голос подключён») ============ */
+
+.voice-panel__music {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+.voice-panel__music:hover {
+  color: var(--text);
+}
+
+.voice-panel__music svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.music__now,
+.music__queue {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.music__track {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.music__title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+a.music__title:hover {
+  text-decoration: underline;
+}
+
+.music__by {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.music__progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.music__progress progress {
+  flex: 1;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--line);
+  accent-color: var(--accent);
+}
+
+.music__progress progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.music__progress progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.music__progress progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.music__buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.music__buttons .btn {
+  gap: 6px;
+}
+
+.music__queue ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0 0 0 20px;
+  overflow-y: auto;
+  color: var(--text-3);
+}
+
+.music__add {
+  display: flex;
+  gap: 8px;
+}
+
+.music__add .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.music__hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.modal .music__hint ~ .slider-row {
+  margin-top: 18px;
+}

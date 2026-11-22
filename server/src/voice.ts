@@ -85,6 +85,9 @@ interface Options {
     onCall: (userId: string) => void
     onMedia: (userId: string, kind: 'video' | 'screen') => void
   }
+  /** Музыка комнаты (music.ts): вошедшему рассказать, что играет; в опустевшей — выключить */
+  onJoin: (socket: Socket, roomId: string) => void
+  onEmpty: (roomId: string) => void
 }
 
 /** disconnected — модератор отключил от голоса */
@@ -258,6 +261,7 @@ export function createVoice(io: Server, opts: Options) {
     const t = target(roomId)
     if (!room || room.size === 0) {
       rooms.delete(roomId)
+      opts.onEmpty(roomId)
       stopRing(roomId, 'abandoned')
       const started = callStarted.get(roomId)
       callStarted.delete(roomId)
@@ -329,6 +333,7 @@ export function createVoice(io: Server, opts: Options) {
       }
       broadcast(roomId, t)
       answer({ ok: true, members: others, iceServers: iceServers(), ringing: rings.has(roomId) && wasEmpty })
+      opts.onJoin(socket, roomId)
     })
 
     on(socket, 'voice:leave', () => {
@@ -460,6 +465,9 @@ export function createVoice(io: Server, opts: Options) {
 
     /** В какой комнате сейчас сидит человек (undefined — не в голосе) */
     roomOf: (userId: string) => userRoom.get(userId),
+
+    /** Может ли человек говорить там, где сидит (не заглушён модератором и есть право SPEAK) — для музыки */
+    canSpeak: (userId: string) => memberOf(userId)?.serverMuted === false,
 
     /** Сервер останавливается: засчитать всем время в голосе до этой секунды */
     flushTime() {

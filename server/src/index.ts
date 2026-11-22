@@ -11,6 +11,7 @@ import * as store from './store.js'
 import { checkCode, cooldownLeft, issueCode, pendingData, RESEND_AFTER } from './codes.js'
 import { explainMailError, mailConfigured, sendCode, verifyMail, type CodePurpose } from './mail.js'
 import { createVoice } from './voice.js'
+import { createMusic } from './music.js'
 import { on, reply } from './safe.js'
 import { createBadges, eggsOf, EGGS } from './badges.js'
 import { createMessages } from './messages.js'
@@ -177,7 +178,11 @@ const voice = createVoice(io, {
     for (const id of dm.memberIds) io.to(`user:${id}`).emit('dm:update', dmView(dm, id))
   },
   stats: badges,
+  onJoin: (socket, roomId) => music.sendState(socket, roomId),
+  onEmpty: (roomId) => music.stop(roomId),
 })
+const music = createMusic(io, voice)
+music.registerRoutes(app)
 
 /** bcrypt учитывает только первые 72 байта (русская буква — 2 байта): длиннее не пускаем, чтобы пароль не обрезался молча */
 const tooLong = (password: string) => Buffer.byteLength(password, 'utf8') > 72
@@ -714,6 +719,7 @@ io.on('connection', (socket) => {
   socketCount.set(userId, (socketCount.get(userId) ?? 0) + 1)
   broadcastPresence()
   voice.attach(socket, userId)
+  music.attach(socket, userId)
 
   // Часовой пояс (для «Совы» и «Жаворонка») и значки за стаж — при каждом подключении
   const me = store.findUser(userId)
@@ -783,6 +789,7 @@ function shutdown(signal: NodeJS.Signals) {
   console.log(`  ⏹  ${signal}: сохраняю данные и останавливаюсь`)
   try {
     voice.flushTime()
+    music.stopAll()
   } catch (err) {
     console.error('voice flush:', err)
   }

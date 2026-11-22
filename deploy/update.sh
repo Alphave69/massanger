@@ -17,6 +17,8 @@ rm -rf client/dist.next client/dist.prev
 [ -d client/dist ] && mv client/dist client/dist.prev
 mv client/dist.next client/dist
 rm -rf client/dist.prev
+echo "→ Музыка в голосе: ffmpeg и свежий yt-dlp…"
+bash "$APP/deploy/music-tools.sh" || true
 echo "→ Перезапускаю…"
 systemctl restart nuntius
 sleep 2

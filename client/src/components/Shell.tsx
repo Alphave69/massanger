@@ -32,6 +32,7 @@ import { MessageMenu } from './chat/MessageMenu'
 import { ForwardModal } from './chat/ForwardModal'
 import { VoiceUserMenu } from './voice/VoiceUserMenu'
 import { ScreenShareSheet } from './voice/ScreenShareSheet'
+import { MusicModal } from './voice/MusicModal'
 import { MediaHelp } from './voice/MediaHelp'
 import { useVoiceMenu, voiceMenu } from '../lib/voiceMenu'
 import { closeMediaHelp, useMediaHelp } from '../lib/mediaHelp'
@@ -302,6 +303,7 @@ export function Shell({ onLogout }: Props) {
     <div className="modal-layer zoomed">
       <ChannelModal />
       <AddBotModal />
+      <MusicModal />
     </div>
     {/* меню сообщения (правый клик) — порталом поверх всего */}
     <MessageMenu />

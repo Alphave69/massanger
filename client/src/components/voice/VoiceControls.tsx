@@ -1,4 +1,5 @@
-import { Headphones, HeadphoneOff, Lock, Mic, MicOff, MonitorUp, MonitorOff, PhoneOff, Settings as SettingsIcon, Video, VideoOff } from 'lucide-react'
+import { Headphones, HeadphoneOff, Lock, Mic, MicOff, MonitorUp, MonitorOff, Music, PhoneOff, Settings as SettingsIcon, Video, VideoOff } from 'lucide-react'
+import { useMusic } from '../../lib/music'
 import { can, guildOfChannel } from '../../lib/perms'
 import { canShareScreen } from '../../lib/platform'
 import { screenSheet } from '../../lib/screenSheet'
@@ -16,6 +17,7 @@ export function VoiceControls({ compact }: { compact?: boolean }) {
   const noMic = useVoice((s) => s.noMic)
   const camera = useVoice((s) => Boolean(s.localCamera))
   const screen = useVoice((s) => Boolean(s.localScreen))
+  const music = useMusic((s) => Boolean(s.now))
   const roomId = useVoice((s) => s.roomId)
   const serverMuted = useVoice((s) => selfServerMuted(s))
   const guild = useChat((s) => guildOfChannel(s.guilds, roomId))
@@ -78,6 +80,9 @@ export function VoiceControls({ compact }: { compact?: boolean }) {
           {screen ? <MonitorOff size={20} /> : <MonitorUp size={20} />}
         </button>
       )}
+      <button className={`vc__btn${music ? ' is-on' : ''}`} onClick={() => useMusic.setState({ open: true })} data-tip={music ? 'Музыка играет' : 'Музыка'}>
+        <Music size={20} />
+      </button>
       {!compact && (
         <button className="vc__btn" onClick={() => ui.openSettings('voice')} data-tip="Настройки голоса">
           <SettingsIcon size={20} />

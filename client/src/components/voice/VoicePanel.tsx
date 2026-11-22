@@ -1,4 +1,5 @@
-import { MonitorUp, PhoneOff, Video } from 'lucide-react'
+import { MonitorUp, Music, PhoneOff, Video } from 'lucide-react'
+import { useMusic } from '../../lib/music'
 import { canShareScreen } from '../../lib/platform'
 import { describeRoom, openRoom } from '../../lib/rooms'
 import { screenSheet } from '../../lib/screenSheet'
@@ -20,6 +21,7 @@ export function VoicePanel() {
   })
   const camera = useVoice((s) => Boolean(s.localCamera))
   const screen = useVoice((s) => Boolean(s.localScreen))
+  const music = useMusic((s) => s.now?.title)
   // подписка на чат нужна, чтобы название обновлялось при переименовании
   useChat((s) => s.guilds)
   useChat((s) => s.dms)
@@ -59,6 +61,12 @@ export function VoicePanel() {
           </button>
         )}
       </div>
+      {/* что играет — видно и из текстового канала; щелчок открывает окно «Музыка» */}
+      {music && (
+        <button className="voice-panel__music truncate" onClick={() => useMusic.setState({ open: true })} data-tip="Музыка">
+          <Music size={13} /> {music}
+        </button>
+      )}
     </div>
   )
 }
