@@ -122,6 +122,9 @@ function ytdlp(target: string): Promise<YtInfo> {
   return job
 }
 
+/** Ошибку чужой программы — в одну строку: в журнале сервера её ищут по слову music (grep) */
+const oneLine = (text: string) => text.trim().replace(/\s*\n\s*/g, ' | ')
+
 const MEDIA_KINDS = new Set<store.UploadKind>(['audio', 'video'])
 
 /** Найти, что играть. Строка — текст ошибки для человека */
@@ -146,7 +149,7 @@ async function resolveTrack(query: string, by: string): Promise<Track | string> 
     info = await ytdlp(isLink ? query : `ytsearch1:${query}`)
   } catch (err) {
     const missing = (err as NodeJS.ErrnoException).code === 'ENOENT'
-    if (!missing) console.error('music: yt-dlp:', String((err as Error).message).slice(0, 500))
+    if (!missing) console.error('music: yt-dlp:', oneLine(String((err as Error).message)).slice(-600))
     // yt-dlp не установлен — прямую ссылку на файл ffmpeg прочитает и сам
     if (missing && isLink) {
       const name = decodeURIComponent(new URL(query).pathname.split('/').pop() ?? '').slice(0, 200)
@@ -306,7 +309,7 @@ export function createMusic(io: Server, voice: VoiceInfo) {
         return stop(roomId)
       }
       if (!started) {
-        console.error(`music: «${track.title}» не заиграла:`, log.trim())
+        console.error(`music: «${track.title}» не заиграла:`, oneLine(log))
         problem(roomId, `Не получилось включить «${track.title}»`)
       }
       next(roomId)
