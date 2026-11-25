@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/*.test.ts",
     "check-mail": "tsx src/check-mail.ts",
+    "check-music": "tsx src/check-music.ts",
     "add-user": "tsx src/add-user.ts"
   },
   "dependencies": {

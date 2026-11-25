@@ -124,6 +124,26 @@ sudo bash /opt/nuntius/deploy/update.sh
   Прямые ссылки на файлы и аудио, загруженное в Nuntius, играют и без этого.
 - Почему песня не включилась: `journalctl -u nuntius -n 100 --no-pager | grep music`.
 
+**Яндекс Музыка** (ссылки на песни и поиск по названию — через твой аккаунт; нужен Плюс, иначе Яндекс отдаёт только отрывки).
+Это неофициальный доступ: Яндекс может его закрыть. Ключ даёт доступ к твоей Яндекс Музыке и лежит только в `server/.env`.
+
+1. В браузере, где ты вошёл в Яндекс, открой
+   `https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d`
+   и разреши доступ. Тебя перекинет на music.yandex.ru, а в адресной строке на пару секунд появится
+   `…#access_token=…` — сразу скопируй адрес целиком (Ctrl+L, Ctrl+C). Не успел — открой ссылку ещё раз.
+2. На сервере (адрес вставляется в скрытый ввод, ключ из него достанется сам):
+
+```bash
+read -rsp 'Вставь скопированный адрес и нажми Enter: ' T; echo
+T=$(printf %s "$T" | sed -E 's/.*access_token=([^&]+).*/\1/')
+sudo sed -i '/^YANDEX_MUSIC_TOKEN=/d' /opt/nuntius/server/.env
+printf '\nYANDEX_MUSIC_TOKEN=%s\n' "$T" | sudo tee -a /opt/nuntius/server/.env >/dev/null; unset T
+cd /opt/nuntius && sudo -u nuntius npm run check-music
+sudo systemctl restart nuntius
+```
+
+`check-music` должна показать две зелёные галочки. Ключ живёт год — потом повтори.
+
 ## Полезное
 
 | Что | Команда |
@@ -132,6 +152,7 @@ sudo bash /opt/nuntius/deploy/update.sh
 | Перезапустить | `systemctl restart nuntius` |
 | Работает ли | `systemctl status nuntius` |
 | Проверить почту | `cd /opt/nuntius && sudo -u nuntius npm run check-mail` |
+| Проверить Яндекс Музыку | `cd /opt/nuntius && sudo -u nuntius npm run check-music` |
 | Копии базы и файлов | `ls /var/backups/nuntius` (`db-ДАТА.json` и папки `uploads-ДАТА` с фото, видео и аватарками) |
 | Восстановить копию | `cp /var/backups/nuntius/db-ДАТА.json /opt/nuntius/server/data/db.json && chown nuntius:nuntius /opt/nuntius/server/data/db.json && systemctl restart nuntius` |
 | Вернуть файлы из копии | `cp -an /var/backups/nuntius/uploads-ДАТА/. /opt/nuntius/server/data/uploads/ && chown -R nuntius:nuntius /opt/nuntius/server/data/uploads` |

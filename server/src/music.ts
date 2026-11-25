@@ -8,6 +8,7 @@ import { RateLimiter, waitText } from './ratelimit.js'
 import { on, reply } from './safe.js'
 import * as store from './store.js'
 import { UPLOAD_DIR } from './uploads.js'
+import { isYandexLink, yandexAudio, yandexReady, yandexSearch, yandexTrack, yandexTrackId, type YandexTrack } from './yandexMusic.js'
 
 /**
  * Музыка в голосе: «радио» комнаты.
@@ -18,6 +19,7 @@ import { UPLOAD_DIR } from './uploads.js'
  *
  * Что можно включить: ссылку (YouTube и всё, что понимает yt-dlp, или прямую ссылку на файл),
  * название (ищем на YouTube) и аудио/видео, загруженное в Nuntius (ссылка /files/…).
+ * Если в .env есть ключ Яндекс Музыки — ещё и её: ссылки на песни, и поиск по названию идёт сначала там (yandexMusic.ts).
  * Нужны ffmpeg и yt-dlp на сервере (их ставит deploy/update.sh); без yt-dlp работают только прямые ссылки и файлы.
  */
 
@@ -37,6 +39,8 @@ interface Track extends MusicTrack {
   src: string
   local: boolean
   headers?: Record<string, string>
+  /** Песня с Яндекс Музыки: её скачиваем целиком прямо перед игрой и отдаём ffmpeg на вход (src пустой) */
+  yandexId?: string
 }
 
 interface Playing {
@@ -51,6 +55,8 @@ interface Playing {
 interface Room {
   queue: Track[]
   now: Playing | null
+  /** Следующая песня скачивается с Яндекса — вот-вот заиграет */
+  loading: boolean
 }
 
 const MAX_QUEUE = 30
@@ -140,8 +146,31 @@ async function resolveTrack(query: string, by: string): Promise<Track | string> 
     return { ...base, title: upload.name, url: null, duration: null, src: resolvePath(UPLOAD_DIR, `${upload.id}.${upload.ext}`), local: true }
   }
 
+  const fromYandex = (t: YandexTrack): Track => ({ ...base, title: t.title, url: t.url, duration: t.duration, src: '', local: false, yandexId: t.id })
+  if (isYandexLink(query)) {
+    const id = yandexTrackId(query)
+    if (!id) return 'С Яндекс Музыки включается только ссылка на одну песню: «Поделиться» → «Скопировать ссылку»'
+    if (!yandexReady) return 'Яндекс Музыка на этом сервере не подключена'
+    try {
+      const found = await yandexTrack(id)
+      return found ? fromYandex(found) : 'Такой песни на Яндекс Музыке нет или она недоступна'
+    } catch (err) {
+      console.error('music: яндекс:', oneLine(String((err as Error).message)))
+      return 'Яндекс Музыка не ответила — попробуй ещё раз'
+    }
+  }
+
   const isLink = /^https?:\/\//i.test(query)
   if (isLink && !(await isPublicUrl(query))) return 'Такую ссылку включить нельзя'
+  // Название — сначала на Яндекс Музыке (если подключена); не нашлось или не ответила — ищем на YouTube
+  if (!isLink && yandexReady) {
+    try {
+      const found = await yandexSearch(query)
+      if (found) return fromYandex(found)
+    } catch (err) {
+      console.error('music: яндекс:', oneLine(String((err as Error).message)))
+    }
+  }
   if (ytPending >= MAX_PENDING) return 'Сервер ещё ищет прошлые песни — попробуй через несколько секунд'
 
   let info: YtInfo
@@ -180,9 +209,12 @@ async function resolveTrack(query: string, by: string): Promise<Track | string> 
 }
 
 function ffmpegArgs(track: Track): string[] {
-  const input = track.local
-    ? ['-re', '-i', track.src]
-    : [
+  const input = track.yandexId
+    ? // файл уже скачан и идёт на вход; формат называем сами, чтобы ffmpeg не гадал по содержимому
+      ['-f', 'mp3', '-re', '-i', 'pipe:0']
+    : track.local
+      ? ['-re', '-i', track.src]
+      : [
         // только сеть: плейлист (HLS) с чужого сайта не сможет сослаться на файлы сервера
         '-protocol_whitelist',
         'http,https,tcp,tls,crypto,httpproxy',
@@ -275,7 +307,32 @@ export function createMusic(io: Server, voice: VoiceInfo) {
       emit(roomId)
       return
     }
-    const proc = spawn('ffmpeg', ffmpegArgs(track), { stdio: ['ignore', 'pipe', 'pipe'] })
+    if (!track.yandexId) return start(roomId, room, track)
+    room.loading = true
+    yandexAudio(track.yandexId).then(
+      (audio) => {
+        room.loading = false
+        // пока качали, музыку выключили (stop) — не играем
+        if (rooms.get(roomId) === room) start(roomId, room, track, audio)
+      },
+      (err) => {
+        room.loading = false
+        if (rooms.get(roomId) !== room) return
+        console.error(`music: «${track.title}» не скачалась с Яндекса:`, oneLine(String((err as Error).message)))
+        problem(roomId, `Не получилось включить «${track.title}»`)
+        next(roomId)
+      },
+    )
+  }
+
+  /** Запустить ffmpeg для дорожки. audio — уже скачанный файл (Яндекс): уходит ffmpeg на вход */
+  function start(roomId: string, room: Room, track: Track, audio?: Buffer) {
+    const proc = spawn('ffmpeg', ffmpegArgs(track), { stdio: [audio ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
+    if (audio) {
+      // песню пропустили — ffmpeg закрылся, не дочитав: это не ошибка
+      proc.stdin!.on('error', () => {})
+      proc.stdin!.end(audio)
+    }
     const playing: Playing = { track, key: randomBytes(16).toString('hex'), proc, startedAt: Date.now(), listeners: new Set() }
     room.now = playing
     streams.set(playing.key, playing)
@@ -333,11 +390,11 @@ export function createMusic(io: Server, voice: VoiceInfo) {
     let room = rooms.get(roomId)
     if (!room) {
       if (rooms.size >= MAX_ROOMS) return { error: 'Музыка сейчас играет в других каналах, сервер больше не потянет — попробуй позже' }
-      rooms.set(roomId, (room = { queue: [], now: null }))
+      rooms.set(roomId, (room = { queue: [], now: null, loading: false }))
     }
     if (room.queue.length >= MAX_QUEUE) return { error: `В очереди уже ${MAX_QUEUE} песен — дождись, пока часть сыграет` }
     room.queue.push(track)
-    const queued = room.now !== null
+    const queued = room.now !== null || room.loading
     if (queued) emit(roomId)
     else next(roomId)
     return { ok: true, title: track.title, queued }

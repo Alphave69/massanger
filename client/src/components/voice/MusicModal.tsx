@@ -52,7 +52,7 @@ function MusicWindow() {
           {busy ? 'Ищу…' : now ? 'В очередь' : 'Включить'}
         </button>
       </form>
-      <p className="music__hint">YouTube и другие сайты, прямая ссылка на файл или аудио, загруженное в Nuntius</p>
+      <p className="music__hint">Название песни или ссылка: Яндекс Музыка, YouTube, прямая ссылка на файл, аудио из Nuntius</p>
 
       {now && (
         <div className="music__now">
