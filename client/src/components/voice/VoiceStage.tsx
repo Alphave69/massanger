@@ -10,6 +10,8 @@ import { clearWatch, joinVoice, setWatchTile, toggleCamera, useVoice } from '../
 import { useVoiceMenu, voiceMenu } from '../../lib/voiceMenu'
 import { Avatar } from '../Avatar'
 import { VoiceControls } from './VoiceControls'
+import { MusicTile } from './MusicModal'
+import { useMusic } from '../../lib/music'
 
 const EMPTY: VoiceMember[] = []
 
@@ -88,7 +90,9 @@ export function VoiceStage({ roomId, variant }: { roomId: string; variant: 'chan
   const rest = list.filter((m) => !showsScreen(m))
   // Звонок в личке — сцена низкая и широкая: до трёх плиток в ряд, дальше — в два ряда
   // На телефоне экран узкий — не больше двух в ряд
-  const gridCount = list.length
+  // музыка — ещё одна плитка, как участник (только у тех, кто сам сидит в комнате: остальным её не слышно)
+  const music = useMusic((s) => Boolean(s.now)) && inRoom
+  const gridCount = list.length + (music ? 1 : 0)
   const cols = variant === 'call' ? (mobile ? Math.min(Math.max(gridCount, 1), 2) : gridCount <= 3 ? Math.max(gridCount, 1) : Math.ceil(gridCount / 2)) : undefined
   const fit = sharing.length ? fitTiles(sharing.length, screensBox.width, screensBox.height) : null
 
@@ -200,11 +204,17 @@ export function VoiceStage({ roomId, variant }: { roomId: string; variant: 'chan
           </div>
         )}
         {layout === 'grid' ? (
-          <div className={`stage__grid stage__grid--${Math.min(list.length, 9)}`} style={cols ? ({ '--cols': cols } as CSSProperties) : undefined}>
+          <div className={`stage__grid stage__grid--${Math.min(gridCount, 9)}`} style={cols ? ({ '--cols': cols } as CSSProperties) : undefined}>
             {list.map((m) => tile(m))}
+            {music && <MusicTile />}
           </div>
         ) : (
-          stripList.length > 0 && <div className="stage__strip">{stripList.map((m) => tile(m))}</div>
+          (stripList.length > 0 || music) && (
+            <div className="stage__strip">
+              {stripList.map((m) => tile(m))}
+              {music && <MusicTile />}
+            </div>
+          )
         )}
       </div>
       {inRoom && <VoiceControls compact={variant === 'call'} />}

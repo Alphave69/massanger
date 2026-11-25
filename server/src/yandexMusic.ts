@@ -65,6 +65,21 @@ export async function yandexTrack(id: string): Promise<YandexTrack | null> {
   return t && t.available !== false ? describeTrack(t) : null
 }
 
+/** Ссылка на альбом или плейлист → адрес в API Яндекса; null — это не они */
+export function yandexListPath(link: string): string | null {
+  const m = /^https?:\/\/music\.yandex\.[a-z]{2,3}\/(?:album\/(\d+)|users\/([^/?#]+)\/playlists\/(\d+)|playlists\/([\w.-]+))\/?(?:[?#]|$)/i.exec(link)
+  if (!m) return null
+  if (m[1]) return `/albums/${m[1]}/with-tracks`
+  return m[2] ? `/users/${m[2]}/playlists/${m[3]}?rich-tracks=true` : `/playlist/${m[4]}?rich-tracks=true`
+}
+
+/** Песни альбома или плейлиста по порядку (недоступные пропускаем) */
+export async function yandexList(path: string): Promise<YandexTrack[]> {
+  const body = (await (await ask(API + path)).json()) as { result?: { volumes?: RawTrack[][]; tracks?: (RawTrack & { track?: RawTrack })[] } }
+  const raw = body.result?.volumes ? body.result.volumes.flat() : (body.result?.tracks ?? []).map((t) => t.track ?? t)
+  return raw.filter((t) => t && t.id !== undefined && t.title && t.available !== false).map(describeTrack)
+}
+
 /** Первая подходящая песня по названию */
 export async function yandexSearch(text: string): Promise<YandexTrack | null> {
   const body = (await (await ask(`${API}/search?type=track&page=0&nocorrect=false&text=${encodeURIComponent(text)}`)).json()) as {

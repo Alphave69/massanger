@@ -20,9 +20,11 @@ export interface MusicTrack {
 }
 
 interface NowPlaying extends MusicTrack {
-  /** Ключ потока этой дорожки */
-  key: string
+  /** Ключ потока этой дорожки; на паузе потока нет */
+  key: string | null
+  /** Сколько секунд песни уже сыграло на момент сообщения */
   position: number
+  paused: boolean
 }
 
 interface MusicState {
@@ -142,14 +144,17 @@ export async function playMusic(query: string): Promise<boolean> {
 }
 
 export const skipMusic = async () => (await act('music:skip')) !== null
+/** Пауза или продолжение — одной кнопкой */
+export const pauseMusic = async () => (await act('music:pause')) !== null
 export const stopMusic = async () => (await act('music:stop')) !== null
 
-/** «/play ссылка или название», «/skip», «/stop» из поля сообщения. null — это не команда музыки */
+/** «/play ссылка или название», «/pause», «/skip», «/stop» из поля сообщения. null — это не команда музыки */
 export function musicCommand(text: string): Promise<boolean> | null {
-  const m = /^\/(play|skip|stop)(?:\s+([\s\S]+))?$/i.exec(text.trim())
+  const m = /^\/(play|pause|skip|stop)(?:\s+([\s\S]+))?$/i.exec(text.trim())
   if (!m) return null
   const name = m[1].toLowerCase()
   if (name === 'skip') return skipMusic()
+  if (name === 'pause') return pauseMusic()
   if (name === 'stop') return stopMusic()
   if (m[2]) return playMusic(m[2].trim())
   chat.toast({ title: 'Музыка', text: 'Так: /play ссылка или название песни', error: true })

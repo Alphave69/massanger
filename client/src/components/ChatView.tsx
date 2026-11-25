@@ -52,6 +52,7 @@ const COMMANDS: Command[] = [
   { name: 'unflip', hint: 'Поставить стол на место ┬─┬ ノ( ゜-゜ノ)' },
   { name: 'lenny', hint: 'Загадочное лицо ( ͡° ͜ʖ ͡°)' },
   { name: 'play', args: 'ссылка или название', hint: 'Музыка в голосовом канале, где ты сидишь' },
+  { name: 'pause', hint: 'Музыка: пауза или продолжить' },
   { name: 'skip', hint: 'Пропустить песню' },
   { name: 'stop', hint: 'Выключить музыку и очистить очередь' },
 ]
@@ -712,7 +713,7 @@ function Composer({ channelId, placeholder, canAttach }: { channelId: string; pl
       ref.current?.focus()
       return
     }
-    // /play, /skip, /stop — музыка в голосе: не сообщение, а действие (lib/music.ts)
+    // /play, /pause, /skip, /stop — музыка в голосе: не сообщение, а действие (lib/music.ts)
     const music = files.items.length ? null : musicCommand(typed)
     if (music) {
       setSending(true)

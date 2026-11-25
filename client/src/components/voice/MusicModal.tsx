@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { SkipForward, Square } from 'lucide-react'
-import { playMusic, skipMusic, stopMusic, useMusic, type MusicTrack } from '../../lib/music'
+import { Music, Pause, Play, SkipForward, Square } from 'lucide-react'
+import { pauseMusic, playMusic, skipMusic, stopMusic, useMusic, type MusicTrack } from '../../lib/music'
 import { setSetting, useSettings } from '../../lib/settings'
 import { useChat } from '../../lib/store'
 import { useVoice } from '../../lib/voice'
@@ -10,6 +10,25 @@ import { Slider } from '../settings/controls'
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
 
 const close = () => useMusic.setState({ open: false })
+
+/**
+ * Плитка «Музыка» на сцене звонка — как ещё один участник: видно, что играет, обводка «говорит», пока идёт звук.
+ * Щелчок открывает окно «Музыка» (там же своя громкость музыки)
+ */
+export function MusicTile() {
+  const now = useMusic((s) => s.now)
+  if (!now) return null
+  return (
+    <button type="button" className={`tile tile--music${now.paused ? '' : ' is-speaking'}`} onClick={() => useMusic.setState({ open: true })} data-tip="Музыка: очередь и громкость">
+      <div className="tile__face">
+        <span className="tile__music-icon">{now.paused ? <Pause size={30} /> : <Music size={30} />}</span>
+      </div>
+      <div className="tile__label">
+        <span className="truncate">Музыка · {now.title}</span>
+      </div>
+    </button>
+  )
+}
 
 /** Окно «Музыка»: включить ссылку или песню по названию, что играет, очередь и своя громкость */
 export function MusicModal() {
@@ -36,7 +55,7 @@ function MusicWindow() {
   }
 
   return (
-    <Modal title="Музыка" subtitle="Играет для всех, кто сидит в этом голосовом канале. В чате то же самое: /play, /skip, /stop" onClose={close}>
+    <Modal title="Музыка" subtitle="Играет для всех, кто сидит в этом голосовом канале. В чате то же самое: /play, /pause, /skip, /stop" onClose={close}>
       <form onSubmit={submit} className="music__add">
         <input
           className="input"
@@ -56,10 +75,13 @@ function MusicWindow() {
 
       {now && (
         <div className="music__now">
-          <span className="label">Сейчас играет</span>
+          <span className="label">{now.paused ? 'На паузе' : 'Сейчас играет'}</span>
           <TrackLine track={now} />
-          <Progress duration={now.duration} />
+          <Progress duration={now.duration} paused={now.paused ? now.position : null} />
           <div className="music__buttons">
+            <button type="button" className="btn btn--ghost" onClick={() => void pauseMusic()}>
+              {now.paused ? <Play size={16} /> : <Pause size={16} />} {now.paused ? 'Продолжить' : 'Пауза'}
+            </button>
             <button type="button" className="btn btn--ghost" onClick={() => void skipMusic()}>
               <SkipForward size={16} /> Пропустить
             </button>
@@ -107,15 +129,15 @@ function TrackLine({ track }: { track: MusicTrack }) {
   )
 }
 
-/** Сколько уже играет (и полоска, если длина известна) */
-function Progress({ duration }: { duration: number | null }) {
+/** Сколько уже играет (и полоска, если длина известна); paused — на какой секунде стоит пауза */
+function Progress({ duration, paused }: { duration: number | null; paused: number | null }) {
   const since = useMusic((s) => s.since)
   const [, tick] = useState(0)
   useEffect(() => {
     const timer = window.setInterval(() => tick((n) => n + 1), 1000)
     return () => window.clearInterval(timer)
   }, [])
-  const played = Math.max(0, (Date.now() - since) / 1000)
+  const played = paused ?? Math.max(0, (Date.now() - since) / 1000)
   const shown = duration ? Math.min(played, duration) : played
   return (
     <div className="music__progress">
