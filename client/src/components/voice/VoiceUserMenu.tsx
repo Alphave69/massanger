@@ -329,7 +329,7 @@ function VolumeRow({ label, icon, value, off, onChange }: { label: string; icon?
         type="range"
         min={0}
         max={200}
-        step={5}
+        step={1}
         value={value}
         aria-label={label}
         style={{ '--pct': `${value / 2}%` } as CSSProperties}

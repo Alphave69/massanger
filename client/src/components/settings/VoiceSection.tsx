@@ -96,8 +96,8 @@ export function VoiceSection() {
             {!canPickOutput && <p className="muted">Этот браузер не даёт выбрать устройство вывода — звук идёт в системное по умолчанию.</p>}
             <FindMic onFound={refresh} />
             <div className="set-grid">
-              <Slider label="Громкость микрофона" value={s.inputVolume} min={0} max={200} step={5} format={(v) => `${v}%`} onChange={(v) => setSetting('inputVolume', v)} />
-              <Slider label="Громкость звука" value={s.outputVolume} min={0} max={200} step={5} format={(v) => `${v}%`} onChange={(v) => setSetting('outputVolume', v)} />
+              <Slider label="Громкость микрофона" value={s.inputVolume} min={0} max={200} step={1} format={(v) => `${v}%`} onChange={(v) => setSetting('inputVolume', v)} />
+              <Slider label="Громкость звука" value={s.outputVolume} min={0} max={200} step={1} format={(v) => `${v}%`} onChange={(v) => setSetting('outputVolume', v)} />
             </div>
           </Group>
 

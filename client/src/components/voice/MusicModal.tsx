@@ -105,7 +105,7 @@ function MusicWindow() {
         </div>
       )}
 
-      <Slider label="Громкость музыки (только у тебя)" value={volume} min={0} max={100} step={5} format={(v) => `${v}%`} onChange={(v) => setSetting('musicVolume', v)} />
+      <Slider label="Громкость музыки (только у тебя)" value={volume} min={0} max={100} step={1} format={(v) => `${v}%`} onChange={(v) => setSetting('musicVolume', v)} />
     </Modal>
   )
 }
