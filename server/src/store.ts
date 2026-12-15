@@ -378,10 +378,17 @@ const data = load()
 /** Сохранить изменения, сделанные прямо в объектах (переименования и т.п.) */
 export const persist = () => save()
 
+/**
+ * База пишется целиком, и пока пишется, сервер никому не отвечает (на 1 ядре и десятках МБ — сотни мс).
+ * Поэтому не чаще раза в 2 секунды: изменения за это время уходят одной записью.
+ * При остановке (systemctl restart) всё дописывается сразу — flushNow; при внезапном падении теряются максимум 2 секунды
+ */
+const SAVE_EVERY = 2000
+
 let saveTimer: NodeJS.Timeout | null = null
 function save() {
   if (saveTimer) return
-  saveTimer = setTimeout(writeNow, 200)
+  saveTimer = setTimeout(writeNow, SAVE_EVERY)
 }
 
 /** Записать базу сразу. Сначала во временный файл, потом подменить: оборванная запись не испортит db.json */
@@ -390,7 +397,8 @@ function writeNow() {
   saveTimer = null
   mkdirSync(dirname(DATA_FILE), { recursive: true })
   const tmp = `${DATA_FILE}.tmp`
-  writeFileSync(tmp, JSON.stringify(data, null, 2))
+  // без отступов: файл на четверть меньше и пишется на треть быстрее (читать его руками — через jq)
+  writeFileSync(tmp, JSON.stringify(data))
   renameSync(tmp, DATA_FILE)
 }
 
