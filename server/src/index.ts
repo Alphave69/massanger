@@ -195,7 +195,7 @@ const voice = createVoice(io, {
   },
   stats: badges,
   onJoin: (socket, roomId) => music.sendState(socket, roomId),
-  onEmpty: (roomId) => music.stop(roomId),
+  onEmpty: (roomId, disconnected) => music.empty(roomId, disconnected),
 })
 const music = createMusic(io, voice)
 music.registerRoutes(app)
@@ -802,10 +802,11 @@ let stopping = false
 function shutdown(signal: NodeJS.Signals) {
   if (stopping) return
   stopping = true
+  let musicStopped: Promise<void> | undefined
   console.log(`  ⏹  ${signal}: сохраняю данные и останавливаюсь`)
   try {
     voice.flushTime()
-    music.stopAll()
+    musicStopped = music.stopAll()
   } catch (err) {
     console.error('voice flush:', err)
   }
@@ -814,7 +815,7 @@ function shutdown(signal: NodeJS.Signals) {
     if (exiting) return
     exiting = true
     try {
-      await store.flushNow()
+      await Promise.all([store.flushNow(), musicStopped])
     } catch (err) {
       console.error('save on exit:', err)
       process.exit(1)

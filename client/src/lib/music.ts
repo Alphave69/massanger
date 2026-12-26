@@ -3,6 +3,7 @@ import type { Socket } from 'socket.io-client'
 import { useSettings } from './settings'
 import { chat } from './store'
 import { useVoice, voiceOutput } from './voice'
+import { createMusicStream } from './musicStream'
 
 /**
  * Музыка в голосе. Сервер раздаёт поток комнаты (server/src/music.ts), а мы играем его в общий звук звонка:
@@ -48,59 +49,35 @@ let socket: Socket | null = null
 let el: HTMLAudioElement | null = null
 let gain: GainNode | null = null
 let boundTo: AudioContext | null = null
-let retries = 0
-
-const streamUrl = (key: string) => `/api/music/stream/${key}`
+const stream = createMusicStream()
 
 function applyVolume() {
   if (gain) gain.gain.value = useSettings.getState().musicVolume / 100
 }
 
-/** Поток оборвался, а песня ещё идёт (моргнула сеть, сервер отключил за отставание) — подключаемся заново, уже «вживую» */
-function reconnect() {
-  const key = useMusic.getState().now?.key
-  if (!key || retries >= 5) return
-  retries++
-  window.setTimeout(() => {
-    if (useMusic.getState().now?.key !== key || !el) return
-    el.src = streamUrl(key)
-    void el.play().catch(() => {})
-  }, 1500)
-}
-
-/** Переключиться на поток дорожки; null — тишина */
 function tune(key: string | null) {
-  retries = 0
-  if (!key) {
-    if (!el) return
-    el.pause()
-    el.removeAttribute('src')
-    el.load()
+  const out = key ? voiceOutput() : null
+  if (!key || !out) {
+    stream.sync(null, null)
     return
   }
-  const out = voiceOutput()
-  if (!out) return
   if (!el || boundTo !== out.ctx) {
+    gain?.disconnect()
     el = new Audio()
     gain = out.ctx.createGain()
     out.ctx.createMediaElementSource(el).connect(gain).connect(out.master)
     boundTo = out.ctx
-    el.addEventListener('error', reconnect)
-    el.addEventListener('ended', reconnect)
-    el.addEventListener('playing', () => (retries = 0))
     applyVolume()
   }
-  el.src = streamUrl(key)
-  void el.play().catch(() => {})
+  stream.sync(el, key)
 }
 
 export function attachMusic(s: Socket) {
   socket = s
   s.on('music:state', (st: MusicState) => {
     if (st.roomId !== useVoice.getState().roomId) return
-    const before = useMusic.getState().now?.key
     useMusic.setState({ now: st.now, queue: st.queue, since: Date.now() - (st.now?.position ?? 0) * 1000 })
-    if (st.now?.key !== before) tune(st.now?.key ?? null)
+    tune(st.now?.key ?? null)
   })
   s.on('music:error', ({ text }: { text: string }) => chat.toast({ title: 'Музыка', text, error: true }))
 }

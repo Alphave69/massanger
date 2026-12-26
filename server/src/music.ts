@@ -8,7 +8,7 @@ import { RateLimiter, waitText } from './ratelimit.js'
 import { on, reply } from './safe.js'
 import * as store from './store.js'
 import { UPLOAD_DIR } from './uploads.js'
-import { isYandexLink, yandexAudio, yandexList, yandexListPath, yandexReady, yandexSearch, yandexTrack, yandexTrackId, type YandexTrack } from './yandexMusic.js'
+import { isYandexLink, yandexAudio, yandexList, yandexListPath, yandexReady, yandexSearch, yandexTrack, yandexTrackId, type AudioFile, type YandexTrack } from './yandexMusic.js'
 
 /**
  * Музыка в голосе: «радио» комнаты.
@@ -53,25 +53,29 @@ interface Playing {
   /** С какой секунды песни начали (после паузы — не с нуля) */
   offset: number
   /** Скачанный файл (Яндекс) — чтобы после паузы продолжить без повторного скачивания */
-  audio?: Buffer
+  audio?: AudioFile
 }
 
 /** Песня на паузе: ffmpeg остановлен, помним место */
 interface Paused {
   track: Track
   position: number
-  audio?: Buffer
+  audio?: AudioFile
 }
 
 interface Room {
   queue: Track[]
   now: Playing | null
   /** Следующая песня скачивается с Яндекса — вот-вот заиграет */
-  loading: boolean
+  loading: { track: Track; controller: AbortController } | null
   paused: Paused | null
+  failures: number
+  idle?: NodeJS.Timeout
+  resumeOnJoin?: boolean
 }
 
 const MAX_QUEUE = 100
+const YANDEX_DENIED = 'Яндекс Музыку могут включать владелец Nuntius, его друзья и администраторы приложения'
 /** Сколько комнат играет одновременно: на сервере одно ядро, а каждая комната — свой ffmpeg */
 const MAX_ROOMS = 3
 /** Слушатель не успевает забирать поток (очень медленная сеть) — отключаем, он подключится заново уже «вживую» */
@@ -123,7 +127,7 @@ function ytdlp(target: string): Promise<YtInfo> {
           '--',
           target,
         ],
-        { timeout: RESOLVE_TIMEOUT, killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024 },
+        { windowsHide: true, timeout: RESOLVE_TIMEOUT, killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024 },
         (err, stdout) => {
           if (err) return failed(err)
           try {
@@ -148,10 +152,12 @@ const MEDIA_KINDS = new Set<store.UploadKind>(['audio', 'video'])
 /** Найти, что играть: одну песню или сразу несколько (альбом, плейлист). Строка — текст ошибки для человека */
 async function resolveTracks(query: string, by: string): Promise<Track[] | string> {
   if (isYandexLink(query) && yandexReady) {
+    if (!store.canUseYandex(by)) return YANDEX_DENIED
     const path = yandexListPath(query)
     if (path) {
       try {
-        const list = await yandexList(path)
+        const owner = store.findUser(by)
+        const list = await yandexList(path, Boolean(owner && store.isAppOwner(owner)))
         if (!list.length) return 'В этом альбоме или плейлисте нет доступных песен (или плейлист закрытый)'
         return list.map((t) => ({ id: randomUUID(), by, title: t.title, url: t.url, duration: t.duration, src: '', local: false, yandexId: t.id }))
       } catch (err) {
@@ -193,7 +199,7 @@ async function resolveTrack(query: string, by: string): Promise<Track | string> 
   const isLink = /^https?:\/\//i.test(query)
   if (isLink && !(await isPublicUrl(query))) return 'Такую ссылку включить нельзя'
   // Название — сначала на Яндекс Музыке (если подключена); не нашлось или не ответила — ищем на YouTube
-  if (!isLink && yandexReady) {
+  if (!isLink && yandexReady && store.canUseYandex(by)) {
     try {
       const found = await yandexSearch(query)
       if (found) return fromYandex(found)
@@ -208,7 +214,8 @@ async function resolveTrack(query: string, by: string): Promise<Track | string> 
     info = await ytdlp(isLink ? query : `ytsearch1:${query}`)
   } catch (err) {
     const missing = (err as NodeJS.ErrnoException).code === 'ENOENT'
-    if (!missing) console.error('music: yt-dlp:', oneLine(String((err as Error).message)).slice(-600))
+    // err.message от execFile содержит всю команду, включая адрес и пароль прокси.
+    if (!missing) console.error('music: yt-dlp, код завершения:', (err as NodeJS.ErrnoException).code ?? 'ошибка')
     // yt-dlp не установлен — прямую ссылку на файл ffmpeg прочитает и сам
     if (missing && isLink) {
       const name = decodeURIComponent(new URL(query).pathname.split('/').pop() ?? '').slice(0, 200)
@@ -238,12 +245,11 @@ async function resolveTrack(query: string, by: string): Promise<Track | string> 
   }
 }
 
-function ffmpegArgs(track: Track, seek: number): string[] {
+function ffmpegArgs(track: Track, seek: number, audio?: AudioFile): string[] {
   // после паузы начинаем не с нуля
   const from = seek > 0 ? ['-ss', seek.toFixed(2)] : []
-  const input = track.yandexId
-    ? // файл уже скачан и идёт на вход; формат называем сами, чтобы ffmpeg не гадал по содержимому
-      ['-f', 'mp3', ...from, '-re', '-i', 'pipe:0']
+  const input = audio
+    ? ['-f', 'mp3', ...from, '-re', '-i', audio.path]
     : track.local
       ? [...from, '-re', '-i', track.src]
       : [
@@ -300,7 +306,7 @@ interface VoiceInfo {
   canSpeak: (userId: string) => boolean
 }
 
-export function createMusic(io: Server, voice: VoiceInfo) {
+export function createMusic(io: Server, voice: VoiceInfo, idleMs = 60_000) {
   const rooms = new Map<string, Room>()
   const streams = new Map<string, Playing>()
 
@@ -325,81 +331,129 @@ export function createMusic(io: Server, voice: VoiceInfo) {
   const emit = (roomId: string) => io.to(`voice:${roomId}`).emit('music:state', view(roomId))
   const problem = (roomId: string, text: string) => io.to(`voice:${roomId}`).emit('music:error', { text })
 
+  const cleanup = new Set<Promise<void>>()
+  function dispose(file?: AudioFile) {
+    if (!file) return
+    const job = file.dispose().catch(() => { console.error('music: не удалось убрать временный файл') })
+    cleanup.add(job)
+    void job.finally(() => cleanup.delete(job))
+  }
+
+  function cancelLoad(room: Room) {
+    room.loading?.controller.abort()
+    room.loading = null
+  }
+
+  // Закрываем старый поток до запуска следующего. Его запоздалый close не продвинет очередь повторно.
+  function detach(room: Room, hold = false) {
+    const p = room.now
+    if (!p) return
+    room.now = null
+    streams.delete(p.key)
+    for (const res of p.listeners) res.end()
+    p.listeners.clear()
+    p.proc.kill('SIGKILL')
+    if (!hold) dispose(p.audio)
+  }
+
   function stop(roomId: string) {
     const room = rooms.get(roomId)
     if (!room) return
     rooms.delete(roomId)
-    room.queue = []
-    room.paused = null
-    const p = room.now
-    room.now = null
-    p?.proc.kill('SIGKILL')
+    clearTimeout(room.idle)
+    cancelLoad(room)
+    dispose(room.paused?.audio)
+    detach(room)
     emit(roomId)
   }
 
-  /** Пауза и продолжение: на паузе ffmpeg не держим, а потом запускаем с того же места */
   function togglePause(roomId: string): boolean {
     const room = rooms.get(roomId)
     if (!room) return false
     if (room.paused) {
       const { track, audio, position } = room.paused
       room.paused = null
-      start(roomId, room, track, audio, position)
+      if (track.yandexId && !store.canUseYandex(track.by)) {
+        dispose(audio)
+        next(roomId)
+      } else start(roomId, room, track, audio, position)
       return true
     }
     const p = room.now
     if (!p) return false
     room.paused = { track: p.track, audio: p.audio, position: p.offset + (Date.now() - p.startedAt) / 1000 }
-    // now = null: завершение ffmpeg не запустит следующую песню
-    room.now = null
-    p.proc.kill('SIGKILL')
+    detach(room, true)
     emit(roomId)
     return true
   }
 
+  // При обрыве связи не проигрываем очередь в пустую комнату. Ручная пауза остаётся паузой.
+  function empty(roomId: string, disconnected: boolean) {
+    const room = rooms.get(roomId)
+    if (!room || !disconnected) return stop(roomId)
+    if (room.idle) return
+    room.idle = setTimeout(() => {
+      if (rooms.get(roomId) === room) stop(roomId)
+    }, idleMs)
+    room.idle.unref()
+    if (room.loading) {
+      room.queue.unshift(room.loading.track)
+      cancelLoad(room)
+    }
+    if (room.now) room.resumeOnJoin = togglePause(roomId)
+  }
+
+  function failed(roomId: string, room: Room, track: Track) {
+    room.failures++
+    if (room.failures >= 3 || !room.queue.length) {
+      problem(roomId, room.failures === 1 ? 'Не получилось включить «' + track.title + '»' :
+        'Не удалось включить несколько песен подряд. Очередь остановлена, проверь источник музыки.')
+      return stop(roomId)
+    }
+    next(roomId)
+  }
+
   function next(roomId: string) {
     const room = rooms.get(roomId)
-    if (!room) return
-    const track = room.queue.shift()
-    if (!track) {
-      rooms.delete(roomId)
-      emit(roomId)
-      return
-    }
+    if (!room || room.idle) return
+    // Права могли отозвать, пока песня ждала в очереди.
+    let track = room.queue.shift()
+    while (track?.yandexId && !store.canUseYandex(track.by)) track = room.queue.shift()
+    if (!track) return stop(roomId)
     if (!track.yandexId) return start(roomId, room, track)
-    room.loading = true
-    yandexAudio(track.yandexId).then(
+    const loading = room.loading = { track, controller: new AbortController() }
+    emit(roomId)
+    yandexAudio(track.yandexId, loading.controller.signal).then(
       (audio) => {
-        room.loading = false
-        // пока качали, музыку выключили (stop) — не играем
-        if (rooms.get(roomId) === room) start(roomId, room, track, audio)
+        if (room.loading !== loading) return dispose(audio)
+        room.loading = null
+        if (!store.canUseYandex(loading.track.by)) {
+          dispose(audio)
+          return next(roomId)
+        }
+        start(roomId, room, loading.track, audio)
       },
       (err) => {
-        room.loading = false
-        if (rooms.get(roomId) !== room) return
-        console.error(`music: «${track.title}» не скачалась с Яндекса:`, oneLine(String((err as Error).message)))
-        problem(roomId, `Не получилось включить «${track.title}»`)
-        next(roomId)
+        if (room.loading !== loading) return
+        room.loading = null
+        console.error('music: Яндекс не ответил:', oneLine(String((err as Error).message)))
+        failed(roomId, room, loading.track)
       },
     )
   }
 
-  /** Запустить ffmpeg для дорожки. audio — уже скачанный файл (Яндекс): уходит ffmpeg на вход; offset — с какой секунды */
-  function start(roomId: string, room: Room, track: Track, audio?: Buffer, offset = 0) {
-    const proc = spawn('ffmpeg', ffmpegArgs(track, offset), { stdio: [audio ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
-    if (audio) {
-      // песню пропустили — ffmpeg закрылся, не дочитав: это не ошибка
-      proc.stdin!.on('error', () => {})
-      proc.stdin!.end(audio)
-    }
+  function start(roomId: string, room: Room, track: Track, audio?: AudioFile, offset = 0) {
+    const proc = spawn('ffmpeg', ffmpegArgs(track, offset, audio), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     const playing: Playing = { track, key: randomBytes(16).toString('hex'), proc, startedAt: Date.now(), listeners: new Set(), offset, audio }
     room.now = playing
     streams.set(playing.key, playing)
 
     let started = false
     proc.stdout!.on('data', (chunk: Buffer) => {
+      if (room.now !== playing) return
       if (!started) {
         started = true
+        room.failures = 0
         playing.startedAt = Date.now()
       }
       for (const res of playing.listeners) {
@@ -407,8 +461,8 @@ export function createMusic(io: Server, voice: VoiceInfo) {
         else res.write(chunk)
       }
     })
-    let log = ''
-    proc.stderr!.on('data', (d: Buffer) => (log = (log + d.toString()).slice(-1000)))
+    // stderr может содержать URL с паролем прокси. В журнал отправляем только код завершения.
+    proc.stderr!.resume()
 
     let finished = false
     const finish = (missing: boolean) => {
@@ -419,14 +473,15 @@ export function createMusic(io: Server, voice: VoiceInfo) {
       // комнату уже остановили (stop) — дальше не играем
       if (room.now !== playing) return
       room.now = null
+      dispose(playing.audio)
       if (missing) {
         console.error('music: ffmpeg не установлен — музыка не работает (sudo apt-get install -y ffmpeg)')
         problem(roomId, 'Музыка на этом сервере не настроена')
         return stop(roomId)
       }
       if (!started) {
-        console.error(`music: «${track.title}» не заиграла:`, oneLine(log))
-        problem(roomId, `Не получилось включить «${track.title}»`)
+        console.error('music: ffmpeg не запустил поток, код завершения:', proc.exitCode)
+        return failed(roomId, room, track)
       }
       next(roomId)
     }
@@ -443,29 +498,35 @@ export function createMusic(io: Server, voice: VoiceInfo) {
 
     const found = await resolveTracks(query, userId)
     if (typeof found === 'string') return { error: found }
+    if (found.some((track) => track.yandexId) && !store.canUseYandex(userId)) return { error: YANDEX_DENIED }
     // пока искали, человек мог выйти из голоса или его заглушили
     if (voice.roomOf(userId) !== roomId || !voice.canSpeak(userId)) return { error: 'Ты уже не в этом голосовом канале' }
 
     let room = rooms.get(roomId)
     if (!room) {
       if (rooms.size >= MAX_ROOMS) return { error: 'Музыка сейчас играет в других каналах, сервер больше не потянет — попробуй позже' }
-      rooms.set(roomId, (room = { queue: [], now: null, loading: false, paused: null }))
+      rooms.set(roomId, (room = { queue: [], now: null, loading: null, paused: null, failures: 0 }))
     }
     // альбом или плейлист — сколько влезет в очередь
     const tracks = found.slice(0, MAX_QUEUE - room.queue.length)
     if (!tracks.length) return { error: `В очереди уже ${MAX_QUEUE} песен — дождись, пока часть сыграет` }
     room.queue.push(...tracks)
-    const queued = room.now !== null || room.loading || room.paused !== null
+    const queued = room.now !== null || room.loading !== null || room.paused !== null
     if (queued) emit(roomId)
     else next(roomId)
     return { ok: true, title: tracks.length > 1 ? `${tracks[0].title} и ещё ${tracks.length - 1}` : tracks[0].title, queued }
   }
 
   /** В какой комнате человек может управлять музыкой; строка — почему нельзя */
-  function roomFor(userId: string): { roomId: string } | { error: string } {
+  function roomFor(userId: string, manage = false): { roomId: string } | { error: string } {
     const roomId = voice.roomOf(userId)
     if (!roomId) return { error: 'Сначала зайди в голосовой канал' }
     if (!voice.canSpeak(userId)) return { error: 'В этом канале тебе нельзя говорить — и музыку включать тоже' }
+    const room = rooms.get(roomId)
+    if (manage && room && !store.canUseYandex(userId) &&
+      (room.now?.track.yandexId || room.paused?.track.yandexId || room.loading || room.queue.some((t) => t.yandexId))) {
+      return { error: YANDEX_DENIED }
+    }
     return { roomId }
   }
 
@@ -484,31 +545,30 @@ export function createMusic(io: Server, voice: VoiceInfo) {
 
     on(socket, 'music:skip', (_payload: unknown, ack?: unknown) => {
       const answer = reply(ack)
-      const where = roomFor(userId)
+      const where = roomFor(userId, true)
       if ('error' in where) return answer(where)
       const room = rooms.get(where.roomId)
-      if (room?.paused) {
+      if (!room || (!room.now && !room.paused && !room.loading)) return answer({ error: 'Сейчас ничего не играет' })
+      if (room.paused) {
+        dispose(room.paused.audio)
         room.paused = null
-        next(where.roomId)
-        return answer({ ok: true })
       }
-      const now = room?.now
-      if (!now) return answer({ error: 'Сейчас ничего не играет' })
-      // ffmpeg завершится — и сам запустится следующий из очереди
-      now.proc.kill('SIGKILL')
+      cancelLoad(room)
+      detach(room)
+      next(where.roomId)
       answer({ ok: true })
     })
 
     on(socket, 'music:pause', (_payload: unknown, ack?: unknown) => {
       const answer = reply(ack)
-      const where = roomFor(userId)
+      const where = roomFor(userId, true)
       if ('error' in where) return answer(where)
       answer(togglePause(where.roomId) ? { ok: true } : { error: 'Сейчас ничего не играет' })
     })
 
     on(socket, 'music:stop', (_payload: unknown, ack?: unknown) => {
       const answer = reply(ack)
-      const where = roomFor(userId)
+      const where = roomFor(userId, true)
       if ('error' in where) return answer(where)
       stop(where.roomId)
       answer({ ok: true })
@@ -532,13 +592,22 @@ export function createMusic(io: Server, voice: VoiceInfo) {
     registerRoutes,
     /** Человек зашёл в комнату — рассказать его вкладке, что тут играет (и что ничего: после обрыва связи у него могла остаться прежняя песня) */
     sendState(socket: Socket, roomId: string) {
+      const room = rooms.get(roomId)
+      if (room?.idle) {
+        clearTimeout(room.idle)
+        room.idle = undefined
+        const resume = room.resumeOnJoin
+        room.resumeOnJoin = false
+        if (resume && room.paused) togglePause(roomId)
+        else if (!room.paused && !room.now && !room.loading) next(roomId)
+      }
       socket.emit('music:state', view(roomId))
     },
-    /** В комнате никого не осталось (или её удалили) — музыку выключаем */
-    stop,
+    empty,
     /** Сервер останавливается */
-    stopAll() {
+    async stopAll() {
       for (const roomId of [...rooms.keys()]) stop(roomId)
+      await Promise.all(cleanup)
     },
   }
 }

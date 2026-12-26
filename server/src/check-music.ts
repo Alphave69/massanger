@@ -11,7 +11,8 @@ try {
   if (!track) throw new Error('поиск ничего не нашёл')
   console.log(`\n✅ Ключ принят, поиск работает: ${track.title}`)
   const audio = await yandexAudio(track.id)
-  console.log(`✅ Песня скачалась целиком: ${(audio.length / 1024 / 1024).toFixed(1)} МБ — музыка с Яндекса будет играть\n`)
+  await audio.dispose()
+  console.log(`✅ Песня скачалась целиком: ${(audio.size / 1024 / 1024).toFixed(1)} МБ — музыка с Яндекса будет играть\n`)
 } catch (err) {
   console.log(`\n❌ Не получилось: ${(err as Error).message}\n`)
   process.exit(1)

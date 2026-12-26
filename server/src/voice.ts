@@ -87,7 +87,7 @@ interface Options {
   }
   /** Музыка комнаты (music.ts): вошедшему рассказать, что играет; в опустевшей — выключить */
   onJoin: (socket: Socket, roomId: string) => void
-  onEmpty: (roomId: string) => void
+  onEmpty: (roomId: string, disconnected: boolean) => void
 }
 
 /** disconnected — модератор отключил от голоса */
@@ -246,7 +246,7 @@ export function createVoice(io: Server, opts: Options) {
 
   // --- вход и выход ---
 
-  function leave(userId: string) {
+  function leave(userId: string, disconnected = false) {
     const roomId = userRoom.get(userId)
     if (!roomId) return
     const room = rooms.get(roomId)
@@ -261,7 +261,7 @@ export function createVoice(io: Server, opts: Options) {
     const t = target(roomId)
     if (!room || room.size === 0) {
       rooms.delete(roomId)
-      opts.onEmpty(roomId)
+      opts.onEmpty(roomId, disconnected)
       stopRing(roomId, 'abandoned')
       const started = callStarted.get(roomId)
       callStarted.delete(roomId)
@@ -296,7 +296,8 @@ export function createVoice(io: Server, opts: Options) {
       // Уже в голосе — выходим оттуда (если это была другая вкладка — сообщаем ей)
       const previous = memberOf(userId)
       if (previous) {
-        leave(userId)
+        // Переподключение той же учётной записи может опередить disconnect старого сокета.
+        leave(userId, userRoom.get(userId) === roomId)
         if (previous.socketId !== socket.id) io.to(previous.socketId).emit('voice:kicked', { reason: 'moved' })
       }
 
@@ -425,7 +426,7 @@ export function createVoice(io: Server, opts: Options) {
     })
 
     on(socket, 'disconnect', () => {
-      if (memberOf(userId)?.socketId === socket.id) leave(userId)
+      if (memberOf(userId)?.socketId === socket.id) leave(userId, true)
     })
   }
 
@@ -450,6 +451,7 @@ export function createVoice(io: Server, opts: Options) {
     /** Канал или группа удалены — всех из комнаты выкидываем (того, кто удалил, — без «тебя выкинули») */
     closeRoom(roomId: string, by?: string) {
       stopRing(roomId)
+      if (!rooms.has(roomId)) opts.onEmpty(roomId, false)
       for (const userId of [...(rooms.get(roomId)?.keys() ?? [])]) kick(userId, userId === by ? 'left' : 'deleted')
     },
 
