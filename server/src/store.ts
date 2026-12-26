@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { createPersistence, versionOf } from './persistence.js'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canView, DEFAULT_EVERYONE, isPermission, normalizePositions, setBotCheck, type Permission } from './permissions.js'
@@ -373,39 +374,13 @@ export const everyoneRole = (guildId: string): Role => ({
   position: 0,
 })
 
+const loadedVersion = versionOf(DATA_FILE)
 const data = load()
+const { save, beforeChange, flushNow, healthy } = createPersistence(DATA_FILE, data, loadedVersion)
+export { flushNow, healthy as storageHealthy }
 
 /** Сохранить изменения, сделанные прямо в объектах (переименования и т.п.) */
-export const persist = () => save()
-
-/**
- * База пишется целиком, и пока пишется, сервер никому не отвечает (на 1 ядре и десятках МБ — сотни мс).
- * Поэтому не чаще раза в 2 секунды: изменения за это время уходят одной записью.
- * При остановке (systemctl restart) всё дописывается сразу — flushNow; при внезапном падении теряются максимум 2 секунды
- */
-const SAVE_EVERY = 2000
-
-let saveTimer: NodeJS.Timeout | null = null
-function save() {
-  if (saveTimer) return
-  saveTimer = setTimeout(writeNow, SAVE_EVERY)
-}
-
-/** Записать базу сразу. Сначала во временный файл, потом подменить: оборванная запись не испортит db.json */
-function writeNow() {
-  if (saveTimer) clearTimeout(saveTimer)
-  saveTimer = null
-  mkdirSync(dirname(DATA_FILE), { recursive: true })
-  const tmp = `${DATA_FILE}.tmp`
-  // без отступов: файл на четверть меньше и пишется на треть быстрее (читать его руками — через jq)
-  writeFileSync(tmp, JSON.stringify(data))
-  renameSync(tmp, DATA_FILE)
-}
-
-/** Сервер останавливается: несохранённое (ждущее 200 мс) — на диск прямо сейчас */
-export const flushNow = () => {
-  if (saveTimer) writeNow()
-}
+export const persist = save
 
 // Права «Прикреплять файлы» раньше не было: один раз выдаём его всем ролям, которые могут писать,
 // иначе на старых серверах файлы смогли бы слать только владельцы. Дальше им управляют сами
@@ -851,6 +826,7 @@ export function deleteMessage(message: Message) {
  * Пустые списки и пустой объект реакций не храним.
  */
 export function toggleReaction(message: Message, emoji: string, userId: string): 'added' | 'removed' | 'limit' {
+  beforeChange(message)
   const reactions = message.reactions ?? {}
   const list = reactions[emoji] ?? []
   if (list.includes(userId)) {
@@ -870,6 +846,7 @@ export function toggleReaction(message: Message, emoji: string, userId: string):
 }
 
 export function editMessage(message: Message, content: string, mentions?: Mentions) {
+  beforeChange(message)
   message.content = content
   message.editedAt = Date.now()
   if (mentions) message.mentions = mentions
@@ -904,6 +881,7 @@ export function removeUpload(u: Upload) {
 }
 
 export function markUpload(u: Upload, attachedTo: string | null) {
+  beforeChange(u)
   u.attachedTo = attachedTo
   save()
 }
@@ -921,10 +899,11 @@ export const attachmentOf = (u: Upload): Attachment => ({
 /** Прикрепить файлы к только что созданному сообщению (или скопировать при пересылке) */
 export function setAttachments(message: Message, list: Attachment[]) {
   if (!list.length) return
+  beforeChange(message)
   message.attachments = list
   for (const a of list) {
     const u = findUpload(a.id)
-    if (u && !u.attachedTo) u.attachedTo = message.id
+    if (u && !u.attachedTo) markUpload(u, message.id)
   }
   save()
 }

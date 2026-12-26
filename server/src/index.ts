@@ -59,7 +59,10 @@ const io = new Server(http, {
 
 const fail = (res: Response, code: number, error: string) => void res.status(code).json({ error })
 
-app.get('/api/health', (_req, res) => res.type('text').send('nuntius:ok'))
+app.get('/api/health', (_req, res) => {
+  const ok = store.storageHealthy() && !stopping
+  res.set('Cache-Control', 'no-store').status(ok ? 200 : 503).type('text').send(ok ? 'nuntius:ok' : 'nuntius:unavailable')
+})
 
 // ============ представления данных для клиента ============
 
@@ -781,8 +784,7 @@ http.on('error', (err: NodeJS.ErrnoException) => {
 // ============ остановка ============
 
 /**
- * systemctl restart / Ctrl+C: засчитать время в голосе, записать базу сразу (а не через 200 мс),
- * закрыть сокеты и HTTP — и выйти с кодом 0 (иначе systemd считает каждую перезагрузку сбоем)
+ * systemctl restart / Ctrl+C: засчитать время в голосе, закрыть сокеты и HTTP, дождаться записи базы.
  */
 let stopping = false
 function shutdown(signal: NodeJS.Signals) {
@@ -795,18 +797,20 @@ function shutdown(signal: NodeJS.Signals) {
   } catch (err) {
     console.error('voice flush:', err)
   }
-  const exit = () => {
+  let exiting = false
+  const exit = async () => {
+    if (exiting) return
+    exiting = true
     try {
-      store.flushNow()
+      await store.flushNow()
     } catch (err) {
       console.error('save on exit:', err)
       process.exit(1)
     }
     process.exit(0)
   }
-  store.flushNow()
   // io.close закрывает и HTTP-сервер; висящие keep-alive соединения рвём сами
-  io.close(() => exit())
+  io.close(() => { void exit() })
   http.closeAllConnections()
   setTimeout(exit, 2000)
 }

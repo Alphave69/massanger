@@ -23,5 +23,5 @@ if (problem) {
 }
 
 const user = store.createUser({ email, username, displayName: displayName.trim().slice(0, 32), passwordHash: await bcrypt.hash(password, 10) })
-// база сохраняется с задержкой 200 мс — процесс сам дождётся записи и выйдет
+await store.flushNow()
 console.log(`✅ Аккаунт создан: ${user.username} (${user.email}). Можно входить по логину или почте.`)
