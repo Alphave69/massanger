@@ -2,5 +2,8 @@ node_modules
 dist
 *.log
 .env
+server/.env.*
+!server/.env.example
+server/.restore-*/
 server/data/
 .DS_Store

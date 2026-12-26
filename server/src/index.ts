@@ -59,6 +59,8 @@ const io = new Server(http, {
 
 const fail = (res: Response, code: number, error: string) => void res.status(code).json({ error })
 
+app.get('/api/health', (_req, res) => res.type('text').send('nuntius:ok'))
+
 // ============ представления данных для клиента ============
 
 /** Себя пользователь видит вместе с выбранным статусом (в т.ч. «невидимка») и настройками приватности */

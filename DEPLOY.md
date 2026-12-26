@@ -66,17 +66,20 @@ bash /opt/nuntius/deploy/setup.sh
 
 ## 5. Перенести старые данные с ПК (по желанию)
 
-Если хочешь сохранить аккаунты и переписку с домашнего запуска — в PowerShell **на своём ПК**
-(не на сервере) из папки проекта:
+Останови локальный Nuntius, чтобы все изменения успели записаться. В PowerShell на своём ПК
+из папки проекта отправь на сервер базу и вложения в отдельную пустую папку.
 
 ```powershell
-scp server\data\db.json root@185.12.34.56:/opt/nuntius/server/data/db.json
+ssh root@185.12.34.56 'mkdir -m 700 /root/nuntius-import'
+scp server\data\db.json root@185.12.34.56:/root/nuntius-import/
+scp -r server\data\uploads root@185.12.34.56:/root/nuntius-import/
 ```
 
-Потом на сервере:
+Если папки uploads ещё нет и вложений в базе тоже нет, пропусти последнюю команду.
+На сервере выполни восстановление из загруженной копии. Оно заменит все данные сервера.
 
 ```bash
-chown nuntius:nuntius /opt/nuntius/server/data/db.json && systemctl restart nuntius
+sudo bash /opt/nuntius/deploy/restore.sh /root/nuntius-import/db.json /root/nuntius-import/uploads
 ```
 
 Все войдут заново: на сервере свой секрет для входа.
@@ -89,6 +92,28 @@ chown nuntius:nuntius /opt/nuntius/server/data/db.json && systemctl restart nunt
 ssh root@185.12.34.56
 sudo bash /opt/nuntius/deploy/update.sh
 ```
+
+Дождись строки «Готово». После перезапуска скрипт проверяет ответ приложения.
+При повторной установке `setup.sh` сохраняет вручную добавленные параметры и перед
+заменой настроек создаёт закрытую копию `server/.env.backup.*`. Она тоже содержит секреты.
+
+### Как восстановить данные из ежедневной копии
+
+Выбери дату по выводу `sudo ls /var/backups/nuntius`. Нужны база и вложения за один день.
+Убедись, что на диске есть место для дополнительной копии. При восстановлении новые
+сообщения и изменения после выбранной даты останутся только в папке для отката.
+
+```bash
+DAY=2026-12-01  # замени на дату выбранной копии
+sudo bash /opt/nuntius/deploy/restore.sh "/var/backups/nuntius/db-$DAY.json" "/var/backups/nuntius/uploads-$DAY"
+```
+
+Скрипт подготовит отдельную папку, проверит структуру базы и размеры файлов. Затем остановит
+службу, дождётся её остановки и сохранит старую папку данных целиком. **Не копируй базу
+поверх работающей службы** — при остановке она запишет изменения из памяти поверх копии.
+При ошибке запуска скрипт попробует вернуть прежние данные. Проверь вход, старые сообщения
+и открытие вложений. Для ручного отката передай тому же скрипту пути к `db.json` и `uploads`
+из напечатанного каталога `previous`. Храни резервные копии также вне VPS.
 
 ### Если репозиторий закрытый
 
@@ -154,8 +179,7 @@ sudo systemctl restart nuntius
 | Проверить почту | `cd /opt/nuntius && sudo -u nuntius npm run check-mail` |
 | Проверить Яндекс Музыку | `cd /opt/nuntius && sudo -u nuntius npm run check-music` |
 | Копии базы и файлов | `ls /var/backups/nuntius` (`db-ДАТА.json` и папки `uploads-ДАТА` с фото, видео и аватарками) |
-| Восстановить копию | `cp /var/backups/nuntius/db-ДАТА.json /opt/nuntius/server/data/db.json && chown nuntius:nuntius /opt/nuntius/server/data/db.json && systemctl restart nuntius` |
-| Вернуть файлы из копии | `cp -an /var/backups/nuntius/uploads-ДАТА/. /opt/nuntius/server/data/uploads/ && chown -R nuntius:nuntius /opt/nuntius/server/data/uploads` |
+| Восстановить базу вместе с файлами | [Восстановление из ежедневной копии](#как-восстановить-данные-из-ежедневной-копии) |
 | Поменять настройки | `nano /opt/nuntius/server/.env`, потом `systemctl restart nuntius` |
 
 ## Если что-то не так

@@ -5,11 +5,14 @@ APP="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$APP"
 [ "$(id -u)" -eq 0 ] || { echo "Запусти через sudo: sudo bash deploy/update.sh"; exit 1; }
 
-echo "→ Забираю обновления…"
-git pull --ff-only
-# git pull мог обновить и сам этот скрипт — дальше выполняем уже свежую версию
-# (иначе новые шаги сработали бы только со второго запуска; строки выше этой не менять — bash читает файл на ходу)
-[ "${1:-}" = --fresh ] || exec bash "$0" --fresh
+if [ "${1:-}" != --fresh ]; then
+  echo "→ Забираю обновления…"
+  git pull --ff-only
+  # После смены каталога относительный $0 (например, ./update.sh) больше не указывает на скрипт.
+  exec bash "$APP/deploy/update.sh" --fresh
+fi
+ENV_FILE="$APP/server/.env"
+. "$APP/deploy/settings.sh"
 echo "→ Ставлю зависимости…"
 npm ci --no-audit --no-fund
 echo "→ Собираю интерфейс…"
@@ -24,6 +27,5 @@ echo "→ Музыка в голосе: ffmpeg и свежий yt-dlp…"
 bash "$APP/deploy/music-tools.sh" || true
 echo "→ Перезапускаю…"
 systemctl restart nuntius
-sleep 2
-systemctl --no-pager --lines=5 status nuntius || true
+check_service
 echo "✓ Готово"

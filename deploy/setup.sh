@@ -9,6 +9,7 @@ set -euo pipefail
 
 APP="$(cd "$(dirname "$0")/.." && pwd)"
 ENV_FILE="$APP/server/.env"
+. "$APP/deploy/settings.sh"
 DRY="${DRY_RUN:-0}"
 
 say() { printf '\n\033[1m→ %s\033[0m\n' "$*"; }
@@ -31,13 +32,11 @@ ask_secret() { # ask_secret ПЕРЕМЕННАЯ "Вопрос"
   printf -v "$__var" '%s' "$__ans"
 }
 
-# Значение из существующего .env (чтобы при повторном запуске не терять секреты)
-env_get() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -n1 | sed 's/^"\(.*\)"$/\1/' || true; }
-
 render() { # render ШАБЛОН КУДА — подставляет __APP__, __DOMAIN__, __TURN_USER__, __TURN_PASS__
-  local out
-  out=$(sed -e "s|__APP__|$APP|g" -e "s|__DOMAIN__|$DOMAIN|g" -e "s|__TURN_USER__|$TURN_USER|g" -e "s|__TURN_PASS__|$TURN_PASS|g" "$1")
-  if [ "$DRY" = 1 ]; then echo "  [dry-run] записать $2:"; echo "$out" | sed 's/^/      /'; else printf '%s\n' "$out" >"$2"; fi
+  if [ "$DRY" = 1 ]; then echo "  [dry-run] записать $2"; return; fi
+  APP="$APP" DOMAIN="$DOMAIN" PORT="$PORT" TURN_USER="$TURN_USER" TURN_PASS="$TURN_PASS" \
+    node -e 'process.stdout.write(require("node:fs").readFileSync(process.argv[1], "utf8")
+      .replace(/__(APP|DOMAIN|PORT|TURN_USER|TURN_PASS)__/g, (_, key) => process.env[key]))' "$1" >"$2"
 }
 
 [ "$DRY" = 1 ] || [ "$(id -u)" -eq 0 ] || die "Запусти от root: sudo bash deploy/setup.sh"
@@ -75,7 +74,8 @@ JWT_SECRET=$(env_get JWT_SECRET); [ -n "$JWT_SECRET" ] || JWT_SECRET=$(openssl r
 TURN_USER=$(env_get TURN_USERNAME); TURN_USER=${TURN_USER:-nuntius}
 TURN_PASS=$(env_get TURN_CREDENTIAL); [ -n "$TURN_PASS" ] || TURN_PASS=$(openssl rand -hex 16)
 # С каких сайтов можно ходить к API (CORS); уже заданный список не трогаем
-CORS_ORIGINS=$(env_get CORS_ORIGINS); CORS_ORIGINS=${CORS_ORIGINS:-https://$DOMAIN}
+PORT=$(env_get PORT); PORT=${PORT:-3001}
+[[ $PORT =~ ^[1-9][0-9]{0,4}$ ]] && (( PORT <= 65535 )) || die "Проверь PORT в .env"
 
 # ---------- система ----------
 
@@ -133,8 +133,8 @@ ok "Готово"
 say "Настройки приложения (server/.env)"
 ENV_TEXT="# Создано deploy/setup.sh — НИКОМУ не показывай этот файл
 NUNTIUS_DOMAIN=$DOMAIN
-CORS_ORIGINS=$CORS_ORIGINS
-PORT=3001
+CORS_ORIGINS=https://$DOMAIN
+PORT=$PORT
 JWT_SECRET=$JWT_SECRET
 SMTP_HOST=smtp.yandex.ru
 SMTP_PORT=465
@@ -147,11 +147,8 @@ TURN_CREDENTIAL=$TURN_PASS
 NUNTIUS_OWNER=$OWNER"
 if [ "$DRY" = 1 ]; then
   echo "  [dry-run] записать $ENV_FILE (пароли скрыты)"
-  echo "$ENV_TEXT" | sed -E 's/^(JWT_SECRET|SMTP_PASS|TURN_CREDENTIAL)=.*/\1=***/' | sed 's/^/      /'
 else
-  (umask 077 && printf '%s\n' "$ENV_TEXT" >"$ENV_FILE")
-  chown nuntius:nuntius "$ENV_FILE"
-  chmod 600 "$ENV_FILE"
+  write_settings <<<"$ENV_TEXT"
 fi
 ok "Секреты сохранены (только для пользователя nuntius)"
 
@@ -164,6 +161,7 @@ render "$APP/deploy/nuntius.service" /etc/systemd/system/nuntius.service
 run systemctl daemon-reload
 run systemctl enable nuntius
 run systemctl restart nuntius
+[ "$DRY" = 1 ] || check_service
 ok "Nuntius запущен и сам поднимется после перезагрузки"
 
 say "HTTPS (Caddy)"
