@@ -890,6 +890,18 @@
   flex: 1;
 }
 
+.chat__page,
+.chat__latest {
+  flex: none;
+  align-self: center;
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.chat__latest {
+  color: var(--accent);
+}
+
 .welcome {
   display: flex;
   flex-direction: column;

@@ -642,7 +642,7 @@ export function joinGuild(guildId: string, userId: string): Guild | undefined {
 export function deleteGuild(guild: Guild) {
   const channelIds = new Set(guild.channels.map((c) => c.id))
   data.guilds = data.guilds.filter((g) => g !== guild)
-  releaseFiles(data.messages.filter((m) => channelIds.has(m.channelId)))
+  unindexMessages(data.messages.filter((m) => channelIds.has(m.channelId)))
   data.messages = data.messages.filter((m) => !channelIds.has(m.channelId))
   save()
 }
@@ -656,7 +656,7 @@ export function addChannel(guild: Guild, name: string, type: Channel['type']): C
 
 export function removeChannel(guild: Guild, channelId: string) {
   guild.channels = guild.channels.filter((c) => c.id !== channelId)
-  releaseFiles(data.messages.filter((m) => m.channelId === channelId))
+  unindexMessages(data.messages.filter((m) => m.channelId === channelId))
   data.messages = data.messages.filter((m) => m.channelId !== channelId)
   save()
 }
@@ -742,7 +742,7 @@ export function createGroup(ownerId: string, memberIds: string[], name: string):
 /** Удалить переписку целиком (группа опустела) */
 export function deleteDm(dm: Dm) {
   data.dms = data.dms.filter((d) => d !== dm)
-  releaseFiles(data.messages.filter((m) => m.channelId === dm.id))
+  unindexMessages(data.messages.filter((m) => m.channelId === dm.id))
   data.messages = data.messages.filter((m) => m.channelId !== dm.id)
   save()
 }
@@ -778,19 +778,35 @@ export function channelAccess(channelId: string, userId: string): ChannelAccess 
 
 // --- messages ---
 
-/** Писал ли человек в этот канал хоть раз */
-export const hasWritten = (channelId: string, userId: string) => data.messages.some((m) => m.channelId === channelId && m.authorId === userId)
+// Индексы содержат только ссылки. Источник порядка — массив базы, включая сообщения
+// с одинаковой миллисекундой создания.
+const byChannel = new Map<string, Message[]>()
+const byId = new Map<string, Message>()
+function indexMessage(message: Message) {
+  let list = byChannel.get(message.channelId)
+  if (!list) byChannel.set(message.channelId, (list = []))
+  list.push(message)
+  byId.set(message.id, message)
+}
+for (const message of data.messages) indexMessage(message)
 
-export function messagesIn(channelId: string, limit = 150): Message[] {
-  return data.messages.filter((m) => m.channelId === channelId).slice(-limit)
+/** Писал ли человек в этот канал хоть раз */
+export const hasWritten = (channelId: string, userId: string) => byChannel.get(channelId)?.some((m) => m.authorId === userId) ?? false
+
+export function messagePage(channelId: string, mode: 'latest' | 'before' | 'after' | 'around', anchor?: string, limit = 150) {
+  const list = byChannel.get(channelId) ?? []
+  const cursor = mode === 'latest' ? list.length : list.findIndex((m) => m.id === anchor)
+  if (cursor < 0) return undefined
+  const end = mode === 'after' ? Math.min(list.length, cursor + 1 + limit)
+    : mode === 'around' ? Math.min(list.length, Math.max(limit, cursor + Math.ceil(limit / 2)))
+      : cursor
+  const start = mode === 'after' ? cursor + 1 : Math.max(0, end - limit)
+  return { messages: list.slice(start, end), hasOlder: start > 0, hasNewer: end < list.length }
 }
 
 /** До limit сообщений канала перед сообщением beforeId (без него — последние); новые в конце. undefined — beforeId не из этого канала */
 export function messagesBefore(channelId: string, limit: number, beforeId?: string): Message[] | undefined {
-  const list = data.messages.filter((m) => m.channelId === channelId)
-  const end = beforeId === undefined ? list.length : list.findIndex((m) => m.id === beforeId)
-  if (end < 0) return undefined
-  return list.slice(Math.max(0, end - limit), end)
+  return messagePage(channelId, beforeId === undefined ? 'latest' : 'before', beforeId, limit)?.messages
 }
 
 /** Автор служебных сообщений («теперь вы друзья» и т.п.) */
@@ -826,17 +842,18 @@ export function addMessage(
     ...(extra.interaction ? { interaction: extra.interaction } : {}),
   }
   data.messages.push(message)
+  indexMessage(message)
   const dm = findDm(channelId)
   if (dm) dm.lastMessageAt = message.createdAt
   save()
   return message
 }
 
-export const findMessage = (messageId: string) => data.messages.find((m) => m.id === messageId)
+export const findMessage = (messageId: string) => byId.get(messageId)
 
 export function deleteMessage(message: Message) {
   data.messages = data.messages.filter((m) => m !== message)
-  releaseFiles([message])
+  unindexMessages([message])
   save()
 }
 
@@ -985,14 +1002,22 @@ export const setFilesReleased = (fn: (ids: string[]) => void) => {
   onFilesReleased = fn
 }
 
-/** Проверяем уже после удаления (в следующем тике) — пересланные копии ссылаются на те же файлы */
-function releaseFiles(messages: Message[]) {
+/** Индексы обновляем сразу. Уборка файлов выполняется после удаления всех сообщений. */
+function unindexMessages(messages: Message[]) {
+  const affected = new Set<string>()
   for (const m of messages) {
+    byId.delete(m.id)
+    affected.add(m.channelId)
     for (const a of m.attachments ?? []) {
       const refs = attachmentRefs.get(a.id)
       refs?.delete(m)
       if (!refs?.size) attachmentRefs.delete(a.id)
     }
+  }
+  for (const id of affected) {
+    const remaining = byChannel.get(id)?.filter((m) => byId.has(m.id))
+    if (remaining?.length) byChannel.set(id, remaining)
+    else byChannel.delete(id)
   }
   const ids = messages.flatMap((m) => (m.attachments ?? []).map((a) => a.id))
   if (ids.length) setImmediate(() => onFilesReleased(ids))

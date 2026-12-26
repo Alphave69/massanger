@@ -287,6 +287,13 @@ export interface Forwarded {
   createdAt: number
 }
 
+export type HistoryMode = 'latest' | 'before' | 'after' | 'around'
+export interface MessagePage {
+  messages: Message[]
+  hasOlder: boolean
+  hasNewer: boolean
+}
+
 export interface Message {
   id: string
   channelId: string
@@ -503,7 +510,10 @@ export const api = {
   removeFriend: (userId: string) => request<FriendsResponse>(`/friends/${userId}`, { method: 'DELETE' }),
 
   openDm: (userId: string) => request<{ dm: DmView }>('/dms', { method: 'POST', body: { userId } }),
-  messages: (channelId: string) => request<{ messages: Message[] }>(`/channels/${channelId}/messages`),
+  messages: (channelId: string, mode: HistoryMode = 'latest', anchor?: string) => {
+    const query = mode !== 'latest' && anchor ? `?${mode}=${encodeURIComponent(anchor)}` : ''
+    return request<MessagePage>(`/channels/${channelId}/messages${query}`)
+  },
   /** Удалить сообщение: своё — всегда, чужое — с правом MANAGE_MESSAGES */
   deleteMessage: (messageId: string) => request<{ ok: true }>(`/messages/${messageId}`, { method: 'DELETE' }),
 

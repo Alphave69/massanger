@@ -651,7 +651,15 @@ app.get('/api/channels/:id/messages', requireAuth, (req, res) => {
   const channelId = String(req.params.id)
   // серверный канал без права VIEW_CHANNEL — как будто его нет
   if (!store.channelAccess(channelId, user.id)) return fail(res, 404, 'Канал не найден')
-  res.json({ messages: store.messagesIn(channelId) })
+  const cursors = (['before', 'after', 'around'] as const).filter((key) => req.query[key] !== undefined)
+  const mode = cursors[0] ?? 'latest'
+  const anchor = req.query[mode]
+  if (cursors.length > 1 || (cursors.length && (typeof anchor !== 'string' || !anchor || anchor.length > 100))) {
+    return fail(res, 400, 'Неверная граница истории')
+  }
+  const page = store.messagePage(channelId, mode, typeof anchor === 'string' ? anchor : undefined)
+  if (!page) return fail(res, 409, 'Сообщение уже недоступно — обнови историю')
+  res.json(page)
 })
 
 /** Удалить сообщение: своё — всегда, чужое — с правом MANAGE_MESSAGES в канале, админ приложения — любое */

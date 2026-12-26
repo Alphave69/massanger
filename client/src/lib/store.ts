@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { SYSTEM_AUTHOR, type DmView, type FriendEntry, type FriendState, type Guild, type InitialState, type Me, type Message, type Presence, type User } from './api'
+import { api, SYSTEM_AUTHOR, type DmView, type FriendEntry, type FriendState, type Guild, type HistoryMode, type InitialState, type Me, type Message, type Presence, type User } from './api'
+import { HistoryLoad, WINDOW_SIZE, type PageEdges } from './history'
 import { isMobile } from './mobile'
 import { selfPresence } from './status'
 import { useUi } from './ui'
@@ -44,6 +45,8 @@ interface ChatState {
   dms: DmRef[]
   presence: Record<string, Presence>
   messages: Record<string, Message[]>
+  pages: Record<string, PageEdges>
+  historyEpoch: number
   typing: Record<string, Record<string, number>>
   unread: Record<string, number>
   /** Сколько непрочитанных упоминаний меня в канале («@» у канала и сервера) */
@@ -63,6 +66,8 @@ const initial: ChatState = {
   dms: [],
   presence: {},
   messages: {},
+  pages: {},
+  historyEpoch: 0,
   typing: {},
   unread: {},
   mentions: {},
@@ -82,16 +87,20 @@ const get = useChat.getState
 function forgetChannels(st: ChatState, ids: string[]): Partial<ChatState> {
   if (!ids.length) return {}
   const messages = { ...st.messages }
+  const pages = { ...st.pages }
   const typing = { ...st.typing }
   const unread = { ...st.unread }
   const mentions = { ...st.mentions }
   for (const id of ids) {
     delete messages[id]
+    delete pages[id]
+    requests.delete(id)
+    staleChannels.delete(id)
     delete typing[id]
     delete unread[id]
     delete mentions[id]
   }
-  return { messages, typing, unread, mentions }
+  return { messages, pages, typing, unread, mentions }
 }
 
 function withUsers(users: Record<string, User>, list: (User | null | undefined)[]) {
@@ -148,18 +157,21 @@ export const isDmChannel = (st: ChatState, channelId: string) => st.dms.some((d)
 let toastSeq = 0
 /** Каналы, чья загруженная история могла устареть (было переподключение) — перезагрузим при открытии */
 const staleChannels = new Set<string>()
-/** Когда пришли по сокету свежие сообщения (id → время): их не теряем, если история грузилась в это время */
-const arrivals = new Map<string, number>()
+const requests = new Map<string, HistoryLoad>()
+let readingAbove: string | null = null
 
 export const chat = {
   reset() {
     staleChannels.clear()
-    arrivals.clear()
+    requests.clear()
+    readingAbove = null
     set(initial, true)
   },
 
   init(s: InitialState) {
     const st = get()
+    const visible = new Set([...s.guilds.flatMap((g) => g.channels.map((c) => c.id)), ...s.dms.map((d) => d.id)])
+    const gone = [...new Set([...Object.keys(st.messages), ...requests.keys()])].filter((id) => !visible.has(id))
     // Повторная загрузка (после обрыва связи) не должна выкидывать с открытого экрана
     const v = st.view
     const keepView =
@@ -175,6 +187,7 @@ export const chat = {
           }
         : s.user
     set({
+      ...forgetChannels(st, gone),
       me,
       users: withUsers(st.users, [
         s.user,
@@ -281,6 +294,7 @@ export const chat = {
 
   /** Сообщение удалили (автор или модератор) */
   removeMessage(channelId: string, messageId: string) {
+    requests.get(channelId)?.remove(messageId)
     set((st) => {
       const list = st.messages[channelId]
       if (!list?.some((m) => m.id === messageId)) return {}
@@ -290,6 +304,7 @@ export const chat = {
 
   /** Сообщение изменилось (реакции, правка) — заменить, если оно у нас загружено */
   updateMessage(m: Message) {
+    requests.get(m.channelId)?.update(m)
     set((st) => {
       const list = st.messages[m.channelId]
       if (!list?.some((x) => x.id === m.id)) return {}
@@ -307,38 +322,51 @@ export const chat = {
     set((st) => ({ unread: { ...st.unread, [channelId]: (st.unread[channelId] ?? 0) + 1 } }))
   },
 
-  clearMessages() {
-    set({ messages: {} })
-  },
-
-  /** После переподключения: загруженное могло устареть — помечаем, а не стираем (чат не падает в серые заглушки) */
   markMessagesStale() {
     for (const id of Object.keys(get().messages)) staleChannels.add(id)
+    requests.clear()
+    set((st) => ({ historyEpoch: st.historyEpoch + 1 }))
   },
 
   isStale(channelId: string) {
     return staleChannels.has(channelId)
   },
 
-  /** Свежая история с сервера вместо прежней; пришедшее по сокету после startedAt (начала загрузки) сохраняем */
-  replaceMessages(channelId: string, list: Message[], startedAt: number) {
-    staleChannels.delete(channelId)
-    set((st) => {
-      const known = new Set(list.map((m) => m.id))
-      const extra = (st.messages[channelId] ?? []).filter((m) => !known.has(m.id) && (arrivals.get(m.id) ?? 0) >= startedAt)
-      return { messages: { ...st.messages, [channelId]: extra.length ? [...list, ...extra] : list } }
-    })
+  readingAbove(channelId: string | null) {
+    readingAbove = channelId
   },
 
-  setMessages(channelId: string, list: Message[]) {
-    set((st) => ({ messages: { ...st.messages, [channelId]: st.messages[channelId] ?? list } }))
+  /** Один актуальный запрос на канал. При смене сессии, потере прав или новом запросе старый ответ игнорируем. */
+  async loadHistory(channelId: string, mode: HistoryMode = 'latest', around?: string, beforeCommit?: () => void) {
+    const list = get().messages[channelId]
+    const anchor = mode === 'before' ? list?.[0]?.id : mode === 'after' ? list?.at(-1)?.id : around
+    if (mode !== 'latest' && !anchor) return false
+    if ((mode === 'before' || mode === 'after') && requests.has(channelId)) return false
+    const load = new HistoryLoad()
+    requests.set(channelId, load)
+    try {
+      const page = await api.messages(channelId, mode, anchor)
+      if (requests.get(channelId) !== load) return false
+      const st = get()
+      const { messages, ...edges } = load.merge(mode, page, st.messages[channelId] ?? [], st.pages[channelId])
+      beforeCommit?.()
+      staleChannels.delete(channelId)
+      set({ messages: { ...st.messages, [channelId]: messages }, pages: { ...st.pages, [channelId]: edges } })
+      return true
+    } catch (error) {
+      if (requests.get(channelId) !== load) return false
+      throw error
+    } finally {
+      if (requests.get(channelId) === load) requests.delete(channelId)
+    }
   },
 
   /** Добавить сообщение; возвращает, новое ли оно и открыт ли сейчас этот канал */
   addMessage(m: Message) {
     const st = get()
     const list = st.messages[m.channelId]
-    if (list?.some((x) => x.id === m.id)) return { isNew: false, isActive: false, mine: false }
+    const pending = requests.get(m.channelId)
+    if (list?.some((x) => x.id === m.id) || (pending && !pending.add(m))) return { isNew: false, isActive: false, mine: false }
 
     const mine = m.authorId === st.me?.id
     // «Открыт» — только если чат и правда на экране: на телефоне со списка его не видно
@@ -350,16 +378,19 @@ export const chat = {
       typing = { ...st.typing, [m.channelId]: rest }
     }
 
-    if (list) {
-      const now = Date.now()
-      for (const [id, at] of arrivals) {
-        if (now - at < 60_000) break
-        arrivals.delete(id)
-      }
-      arrivals.set(m.id, now)
-    }
+    const edges = st.pages[m.channelId]
+    const full = list && list.length >= WINDOW_SIZE
+    const keepPlace = !mine && full && readingAbove === m.channelId
+    const append = list && !edges?.hasNewer && !keepPlace
+    const page = full && !edges?.hasNewer
+      ? { hasOlder: append || Boolean(edges?.hasOlder), hasNewer: !append }
+      : null
+    const jump = isActive && mine && edges?.hasNewer
+    if (jump) staleChannels.add(m.channelId)
     set({
-      messages: list ? { ...st.messages, [m.channelId]: [...list, m] } : st.messages,
+      messages: append ? { ...st.messages, [m.channelId]: [...list, m].slice(-WINDOW_SIZE) } : st.messages,
+      pages: page ? { ...st.pages, [m.channelId]: page } : st.pages,
+      historyEpoch: jump ? st.historyEpoch + 1 : st.historyEpoch,
       // служебные сообщения («теперь вы друзья») не считаем непрочитанными
       unread: !mine && !isActive && m.authorId !== SYSTEM_AUTHOR ? { ...st.unread, [m.channelId]: (st.unread[m.channelId] ?? 0) + 1 } : st.unread,
       typing,

@@ -101,10 +101,10 @@ export function focusComposer() {
 }
 
 /** Прокрутить к сообщению и подсветить его; false — его нет среди загруженных */
-export function jumpToMessage(messageId: string): boolean {
+export function jumpToMessage(messageId: string, instantly = false): boolean {
   const el = document.querySelector(`[data-mid="${CSS.escape(messageId)}"]`)
   if (!el) return false
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  el.scrollIntoView({ block: 'center', behavior: instantly ? 'instant' : 'smooth' })
   msgUi.flash(messageId)
   return true
 }

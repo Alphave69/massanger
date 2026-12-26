@@ -4,7 +4,7 @@ import { SYSTEM_AUTHOR, type ReplyRef } from '../../lib/api'
 import { nameColor } from '../../lib/color'
 import { findLoaded, focusComposer, jumpToMessage, msgUi, useMsgUi } from '../../lib/msgActions'
 import { guildOfChannel, roleColor } from '../../lib/perms'
-import { chat, useChat } from '../../lib/store'
+import { activeChannelId, chat, useChat } from '../../lib/store'
 import { readable } from '../../lib/mentions'
 import { messagePreview } from '../../lib/uploads'
 import { Avatar } from '../Avatar'
@@ -37,8 +37,16 @@ export function ReplyQuote({ reply, channelId }: { reply: ReplyRef; channelId: s
   // сохранённое начало оригинала могло оборвать метку упоминания посередине («<@9f3a…») — её хвост не показываем
   const text = oneLine(readable(live ?? reply.content.replace(/<@&?[\w-]*$/, ''), channelId))
 
-  const jump = () => {
-    if (!jumpToMessage(reply.id)) chat.toast({ title: 'Сообщение не найдено', text: 'Его удалили — или оно слишком далеко в истории' })
+  const jump = async () => {
+    if (jumpToMessage(reply.id)) return
+    try {
+      if (!await chat.loadHistory(channelId, 'around', reply.id)) return
+      requestAnimationFrame(() => {
+        if (activeChannelId() === channelId && !jumpToMessage(reply.id, true)) chat.toast({ title: 'Сообщение уже удалено' })
+      })
+    } catch (error) {
+      if (activeChannelId() === channelId) chat.toast({ title: 'Не удалось открыть оригинал', text: (error as Error).message })
+    }
   }
 
   return (

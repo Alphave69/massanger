@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ArrowLeft, ArrowUp, LoaderCircle, Lock, PanelRight, Phone, UserPlus, Users, Video } from 'lucide-react'
-import { api, SYSTEM_AUTHOR, type Message, type User, type VoiceMember } from '../lib/api'
+import { ApiError, SYSTEM_AUTHOR, type HistoryMode, type Message, type User, type VoiceMember } from '../lib/api'
 import { botCommandsOf, commandUsage, isEphemeral, parseCommand, useBots, type BotCommandRef, type EphemeralMessage } from '../lib/bots'
 import { nameColor } from '../lib/color'
 import { findEgg, introClick, isAprilFools } from '../lib/eggs'
@@ -109,9 +109,16 @@ export function ChatView() {
   const callMembers = useVoice((s) => (dm ? (s.rooms[dm.id] ?? NO_MEMBERS) : NO_MEMBERS))
   const inCall = useVoice((s) => Boolean(dm) && s.roomId === dm?.id)
   const history = useChat((s) => (channelId ? s.messages[channelId] : undefined))
+  const edges = useChat((s) => (channelId ? s.pages[channelId] : undefined))
+  const historyEpoch = useChat((s) => s.historyEpoch)
   const ephemeral = useBots((s) => (channelId ? s.ephemeral[channelId] : undefined))
   // лента: история + скрытые ответы ботов мне (их нет на сервере)
-  const messages = useMemo(() => withEphemeral(history, ephemeral), [history, ephemeral])
+  const messages = useMemo(() => {
+    const start = edges?.hasOlder ? history?.[0]?.createdAt : undefined
+    const end = edges?.hasNewer ? history?.at(-1)?.createdAt : undefined
+    return withEphemeral(history, ephemeral?.filter((m) => (!start || m.createdAt >= start) && (!end || m.createdAt <= end)))
+  }, [history, ephemeral, edges])
+  const groups = useMemo(() => groupMessages(messages ?? []), [messages])
   // какие боты «думают» над моей командой в этом канале
   const thinking = useBots(useShallow((s) => (channelId ? (s.thinking[channelId] ?? []).map((t) => t.botId) : [])))
   const users = useChat((s) => s.users)
@@ -128,23 +135,25 @@ export function ChatView() {
 
   // История канала — при первом открытии (и если после переподключения она могла устареть).
   // Не загрузилась — повторяем сами (2, 4, 8, потом каждые 15 с; сразу — когда вернулась связь)
-  const loaded = messages !== undefined
   const [historyFailed, setHistoryFailed] = useState(false)
   const [historyTry, setHistoryTry] = useState(0)
+  const [paging, setPaging] = useState<HistoryMode | null>(null)
   useEffect(() => {
     setHistoryFailed(false)
-    if (!channelId || (loaded && !chat.isStale(channelId))) return
+    setPaging(null)
+    if (!channelId || channel?.type === 'voice') return
+    const state = useChat.getState()
+    if (state.messages[channelId] && !state.pages[channelId]?.hasNewer && !chat.isStale(channelId)) return
     let alive = true
     let timer = 0
     let fails = 0
     const load = () => {
       timer = 0
-      const startedAt = Date.now()
-      api
-        .messages(channelId)
-        .then(({ messages: list }) => {
-          if (!alive) return
-          chat.replaceMessages(channelId, list, startedAt)
+      chat.loadHistory(channelId, 'latest', undefined, () => {
+        if (alive) stickToBottom.current = true
+      })
+        .then((applied) => {
+          if (!alive || !applied) return
           setHistoryFailed(false)
         })
         .catch(() => {
@@ -167,15 +176,19 @@ export function ChatView() {
       window.removeEventListener('online', now)
       stop()
     }
-  }, [channelId, loaded, historyTry])
+  }, [channelId, channel?.type, historyTry, historyEpoch])
 
   // --- прокрутка и анимация только новых сообщений ---
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
+  const anchor = useRef<{ id: string; top: number } | null>(null)
+  const lastTop = useRef(0)
   const baseline = useRef<{ channelId: string | null; ids: Set<string> | null }>({ channelId: null, ids: null })
   if (baseline.current.channelId !== channelId) {
     baseline.current = { channelId, ids: null }
     stickToBottom.current = true
+    anchor.current = null
+    lastTop.current = 0
   }
   if (!baseline.current.ids && messages) baseline.current.ids = new Set(messages.map((m) => m.id))
   const known = baseline.current.ids
@@ -186,12 +199,54 @@ export function ChatView() {
   const pendingScroll = useRef(false)
   const menuOpen = useMsgUi((s) => s.menu !== null)
 
+  useLayoutEffect(() => () => chat.readingAbove(null), [channelId])
+
+  const loadPage = async (mode: 'before' | 'after' | 'latest') => {
+    if (!channelId || paging) return
+    setPaging(mode)
+    try {
+      await chat.loadHistory(channelId, mode, undefined, () => {
+        if (activeChannelId() !== channelId) return
+        const el = scrollRef.current
+        if (!el) return
+        baseline.current.ids = null
+        if (mode === 'latest') {
+          stickToBottom.current = true
+          return
+        }
+        // Запоминаем положение видимого сообщения непосредственно перед заменой списка.
+        // Сравнивать только scrollHeight нельзя — с другой стороны окна тоже исчезает страница.
+        const top = el.getBoundingClientRect().top
+        const row = Array.from(el.querySelectorAll<HTMLElement>('[data-mid]')).find((n) => n.getBoundingClientRect().bottom > top)
+        if (row?.dataset.mid) anchor.current = { id: row.dataset.mid, top: row.getBoundingClientRect().top }
+      })
+    } catch (error) {
+      if (activeChannelId() !== channelId) return
+      if (error instanceof ApiError && error.status === 409) chat.markMessagesStale()
+      else chat.toast({ title: 'Не удалось загрузить историю', text: 'Повтори попытку, когда появится связь', error: true })
+    } finally {
+      if (activeChannelId() === channelId) setPaging(null)
+    }
+  }
+
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el || !messages) return
     const last = messages[messages.length - 1]
     const appended = last?.id !== lastId.current
     lastId.current = last?.id
+    const saved = anchor.current
+    anchor.current = null
+    if (saved) {
+      const row = el.querySelector<HTMLElement>(`[data-mid="${CSS.escape(saved.id)}"]`)
+      if (row) {
+        el.scrollTop += row.getBoundingClientRect().top - saved.top
+        lastTop.current = el.scrollTop
+        stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        chat.readingAbove(stickToBottom.current ? null : channelId)
+      }
+      return
+    }
     // своё новое сообщение и скрытый ответ бота мне — показываем, даже если читали выше
     if (!stickToBottom.current && !(appended && last && (last.authorId === meId || isEphemeral(last)))) return
     if (useMsgUi.getState().menu) {
@@ -199,7 +254,7 @@ export function ChatView() {
       return
     }
     el.scrollTo({ top: el.scrollHeight, behavior: known && known.size < messages.length ? 'smooth' : 'auto' })
-  }, [messages, meId, known])
+  }, [messages, meId, known, channelId])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -210,7 +265,13 @@ export function ChatView() {
 
   const onScroll = () => {
     const el = scrollRef.current
-    if (el) stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    if (!el) return
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight
+    stickToBottom.current = bottom < 80
+    chat.readingAbove(stickToBottom.current ? null : channelId)
+    if (el.scrollTop < lastTop.current && el.scrollTop < 120 && edges?.hasOlder) void loadPage('before')
+    if (el.scrollTop > lastTop.current && bottom < 120 && edges?.hasNewer) void loadPage('after')
+    lastTop.current = el.scrollTop
   }
 
   // Лента стала ниже (выехала клавиатура телефона, над полем ввода появился ответ, поле выросло) —
@@ -244,7 +305,6 @@ export function ChatView() {
 
   const placeholder = group ? `Написать в «${groupTitle}»` : dmUser ? `Написать @${dmUser.username}` : `Написать в #${channel!.name}`
   const typers = typingIds.filter((id) => id !== meId)
-  const groups = groupMessages(messages ?? [])
   // На сервере писать можно не везде — без права SEND_MESSAGES вместо поля ввода плашка
   const canSend = !guild || can(guild, 'SEND_MESSAGES', channelId)
   // файлы — отдельное право (в личках и группах можно всегда)
@@ -309,7 +369,11 @@ export function ChatView() {
       <div className="main__scroll chat__scroll" ref={scrollRef} onScroll={onScroll}>
         <div className="chat__spacer" />
 
-        {group ? (
+        {edges?.hasOlder ? (
+          <button type="button" className="btn btn--ghost chat__page" disabled={Boolean(paging)} onClick={() => void loadPage('before')}>
+            {paging === 'before' ? 'Загружаю…' : 'Загрузить предыдущие сообщения'}
+          </button>
+        ) : !messages ? null : group ? (
           <Welcome
             key={channelId}
             channelId={channelId}
@@ -365,7 +429,7 @@ export function ChatView() {
         )}
 
         {messages === undefined && !historyFailed && <MessageSkeleton />}
-        {messages === undefined && historyFailed && (
+        {historyFailed && (
           <div className="chat__retry">
             <span>Не загрузилось — пробуем ещё раз…</span>
             <button className="btn btn--ghost" onClick={() => setHistoryTry((n) => n + 1)}>
@@ -432,8 +496,18 @@ export function ChatView() {
             </Fragment>
           )
         })}
+        {edges?.hasNewer && (
+          <button type="button" className="btn btn--ghost chat__page" disabled={Boolean(paging)} onClick={() => void loadPage('after')}>
+            {paging === 'after' ? 'Загружаю…' : 'Загрузить следующие сообщения'}
+          </button>
+        )}
       </div>
 
+      {edges?.hasNewer && (
+        <button type="button" className="btn btn--ghost chat__latest" disabled={Boolean(paging)} onClick={() => void loadPage('latest')}>
+          К последним сообщениям ↓
+        </button>
+      )}
       {canSend ? (
         <Composer key={channelId} channelId={channelId} placeholder={placeholder} canAttach={canAttach} />
       ) : (

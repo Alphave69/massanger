@@ -40,6 +40,38 @@ test('Переименование, права на Яндекс и создан
   assert.equal((await create(admin)).status, 403)
 })
 
+test('История выдаётся в обе стороны в порядке отправки. Проверка доступа действует на все страницы', { timeout: 25000 }, async (t) => {
+  const { store, user, auth, start } = await sandbox(t)
+  const a = user('alice'), b = user('bob'), c = user('carol')
+  const dm = store.openDm(a.id, b.id)
+  const other = store.openDm(b.id, c.id)
+  const list = Array.from({ length: 465 }, (_, i) => store.addMessage(dm.id, a.id, String(i)))
+  for (const m of list) m.createdAt = 123456
+  const foreign = store.addMessage(other.id, b.id, 'private')
+  const url = await start()
+  const request = (query: string, who = a) => fetch(url + '/api/channels/' + dm.id + '/messages' + query, {
+    headers: { authorization: 'Bearer ' + auth.signToken(who) },
+  })
+  const latest = await (await request('')).json()
+  assert.equal(latest.messages.length, 150)
+  assert.equal(latest.hasNewer, false)
+  const prev = await (await request('?before=' + latest.messages[0].id)).json()
+  const next = await (await request('?after=' + prev.messages.at(-1).id)).json()
+  assert.deepEqual(next, latest)
+  const first = await (await request('?before=' + list[15].id)).json()
+  assert.equal(first.hasOlder, false)
+  assert.equal(first.messages.length, 15)
+  const around = await (await request('?around=' + list[200].id)).json()
+  assert.equal(around.messages[75].id, list[200].id)
+  assert.equal((await request('?before=' + list[12].id, c)).status, 404)
+  assert.equal((await request('?before=' + foreign.id)).status, 409)
+  assert.equal((await request('?after=a&before=b')).status, 400)
+  assert.equal((await request('?before=a&before=b')).status, 400)
+  await fetch(url + '/api/messages/' + list[15].id, { method: 'DELETE', headers: { authorization: 'Bearer ' + auth.signToken(a) } })
+  assert.equal((await request('?before=' + list[15].id)).status, 409)
+  assert.equal((await (await request('?before=' + list[16].id)).json()).messages.length, 15)
+})
+
 test('Вложения доступны участникам исходного чата и пересылки. Права сохраняются после перезапуска', { timeout: 30000 }, async (t) => {
   const { store, user, auth, start, stop } = await sandbox(t)
   const a = user('alice'), b = user('bob'), c = user('carol')
