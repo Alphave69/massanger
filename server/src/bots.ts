@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Express, Request, Response } from 'express'
 import type { Server } from 'socket.io'
 import { requireAuth, type AuthedRequest } from './auth.js'
+import { requireAdmin } from './admin.js'
 import * as store from './store.js'
 import { guildFor, type Fail } from './guilds.js'
 import { grantProblem, MAX_ROLES } from './roles.js'
@@ -38,7 +39,7 @@ export function issueToken(bot: store.User): string {
 export function botUsable(bot: store.User | undefined): bot is store.User & { bot: store.BotInfo } {
   if (!bot?.bot || bot.bot.deletedAt || bot.banned) return false
   const owner = store.findUser(bot.bot.ownerId)
-  return Boolean(owner && !owner.banned)
+  return Boolean(owner && !owner.banned && store.isAdmin(owner))
 }
 
 /** Бот по токену; undefined — неверный, сброшенный, бот удалён или заблокирован */
@@ -109,11 +110,11 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
 
   // ============ мои боты ============
 
-  app.get('/api/bots', requireAuth, (req, res) => {
+  app.get('/api/bots', requireAuth, requireAdmin, (req, res) => {
     res.json({ bots: store.botsOf(userOf(req).id).map(ownView) })
   })
 
-  app.post('/api/bots', requireAuth, (req, res) => {
+  app.post('/api/bots', requireAuth, requireAdmin, (req, res) => {
     const user = userOf(req)
     const name = cleanName(req.body?.name)
     if (!name) return fail(res, 400, 'Укажи имя бота')
@@ -125,7 +126,7 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
     res.json({ bot: ownView(bot), token })
   })
 
-  app.patch('/api/bots/:id', requireAuth, (req, res) => {
+  app.patch('/api/bots/:id', requireAuth, requireAdmin, (req, res) => {
     const bot = myBot(req, res)
     if (!bot?.bot) return
     const { displayName, description } = req.body ?? {}
@@ -146,7 +147,7 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
   })
 
   /** Новый токен: старый сразу перестаёт работать, подключённый бот отключается */
-  app.post('/api/bots/:id/token', requireAuth, (req, res) => {
+  app.post('/api/bots/:id/token', requireAuth, requireAdmin, (req, res) => {
     const bot = myBot(req, res)
     if (!bot) return
     const token = issueToken(bot)
@@ -155,7 +156,7 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
   })
 
   /** Аватарка бота — своя загруженная картинка владельца, лимиты те же, что у аватарки человека */
-  app.post('/api/bots/:id/avatar', requireAuth, (req, res) => {
+  app.post('/api/bots/:id/avatar', requireAuth, requireAdmin, (req, res) => {
     const bot = myBot(req, res)
     if (!bot) return
     const problem = setProfileImage(bot, 'avatar', req.body?.uploadId, userOf(req).id)
@@ -164,7 +165,7 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
     res.json({ bot: ownView(bot) })
   })
 
-  app.delete('/api/bots/:id/avatar', requireAuth, (req, res) => {
+  app.delete('/api/bots/:id/avatar', requireAuth, requireAdmin, (req, res) => {
     const bot = myBot(req, res)
     if (!bot) return
     clearProfileImage(bot, 'avatar')
@@ -173,7 +174,7 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
   })
 
   /** Удалить бота: со всех серверов вместе с ролями, токен — недействителен, подключение — рвём */
-  app.delete('/api/bots/:id', requireAuth, (req, res) => {
+  app.delete('/api/bots/:id', requireAuth, requireAdmin, (req, res) => {
     const bot = myBot(req, res)
     if (!bot) return
     for (const guild of store.guildsOf(bot.id)) dropMember(guild, bot.id, 'kicked')
@@ -184,7 +185,7 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
   })
 
   /** Что показать в окне «Добавить бота»: чужой непубличный — как будто его нет */
-  app.get('/api/bots/lookup/:id', requireAuth, (req, res) => {
+  app.get('/api/bots/lookup/:id', requireAuth, requireAdmin, (req, res) => {
     const user = userOf(req)
     const bot = store.findUser(String(req.params.id))
     if (!botUsable(bot) || (!bot.bot.public && bot.bot.ownerId !== user.id)) return fail(res, 404, 'Бот не найден')
@@ -197,8 +198,8 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
 
   // ============ боты на сервере ============
 
-  app.get('/api/guilds/:id/bots', requireAuth, (req, res) => {
-    const guild = guildFor(req, res, fail)
+  app.get('/api/guilds/:id/bots', requireAuth, requireAdmin, (req, res) => {
+    const guild = guildFor(req, res, fail, 'MANAGE_SERVER')
     if (!guild) return
     res.json({ bots: Object.keys(guild.bots ?? {}).flatMap((id) => guildBotView(guild, id) ?? []) })
   })
@@ -208,7 +209,7 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
    * Права бота — только из тех, что есть у добавляющего, «Администратор» — никогда.
    * Его роль встаёт сразу под самой высокой ролью добавляющего (у владельца — на самый верх)
    */
-  app.post('/api/guilds/:id/bots', requireAuth, (req, res) => {
+  app.post('/api/guilds/:id/bots', requireAuth, requireAdmin, (req, res) => {
     const guild = guildFor(req, res, fail, 'MANAGE_SERVER')
     if (!guild) return
     const user = userOf(req)
@@ -257,7 +258,7 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
   })
 
   /** «Читать все сообщения» — решает админ сервера */
-  app.patch('/api/guilds/:id/bots/:botId', requireAuth, (req, res) => {
+  app.patch('/api/guilds/:id/bots/:botId', requireAuth, requireAdmin, (req, res) => {
     const guild = guildFor(req, res, fail, 'MANAGE_SERVER')
     if (!guild) return
     const entry = guild.bots?.[String(req.params.botId)]
@@ -272,8 +273,8 @@ export function registerBotRoutes(app: Express, { io, fail, emitGuild, changed, 
   })
 
   /** Убрать бота с сервера: «Управлять сервером» — или «Выгонять» (тогда бот должен быть ниже тебя) */
-  app.delete('/api/guilds/:id/bots/:botId', requireAuth, (req, res) => {
-    const guild = guildFor(req, res, fail)
+  app.delete('/api/guilds/:id/bots/:botId', requireAuth, requireAdmin, (req, res) => {
+    const guild = guildFor(req, res, fail, 'MANAGE_SERVER')
     if (!guild) return
     const user = userOf(req)
     const botId = String(req.params.botId)

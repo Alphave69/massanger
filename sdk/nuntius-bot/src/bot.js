@@ -234,6 +234,8 @@ export class Bot extends EventEmitter {
       const base = new URL(this.url)
       const prefix = base.pathname.replace(/\/+$/, '')
       const socket = io(`${base.origin}/bot`, {
+        // Клиент пользователя и бот в одном процессе должны переподключаться независимо.
+        forceNew: true,
         path: `${prefix}/socket.io`,
         reconnectionDelay: 1000,
         reconnectionDelayMax: 30_000,

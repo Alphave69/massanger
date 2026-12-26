@@ -300,6 +300,8 @@ export const REPLY_SNIPPET = 200
 export const MAX_REACTIONS = 20
 
 interface Data {
+  /** Логин нужен только при первой привязке. Его последующая смена не передаёт админку. */
+  appOwnerId?: string
   users: User[]
   guilds: Guild[]
   relations: Relation[]
@@ -316,6 +318,7 @@ function load(): Data {
   const raw: Partial<Data> = existsSync(DATA_FILE) ? JSON.parse(readFileSync(DATA_FILE, 'utf8')) : {}
   // Дозаполняем поля, которых не было в старых версиях файла
   return {
+    appOwnerId: raw.appOwnerId,
     users: (raw.users ?? []).map((u) => ({
       ...u,
       status: u.status ?? 'online',
@@ -381,6 +384,21 @@ export { flushNow, healthy as storageHealthy }
 
 /** Сохранить изменения, сделанные прямо в объектах (переименования и т.п.) */
 export const persist = save
+
+const ownerLogin = process.env.NUNTIUS_OWNER?.trim().replace(/^@/, '').toLowerCase()
+const explicitOwner = process.env.NUNTIUS_OWNER_ID?.trim()
+function bindOwner() {
+  if (data.appOwnerId && !explicitOwner) return
+  const owner = data.users.find((u) => !u.bot && (explicitOwner
+    ? u.id === explicitOwner
+    : !ownerLogin || u.username.toLowerCase() === ownerLogin))
+  if (explicitOwner && !owner) throw new Error('В базе нет пользователя из NUNTIUS_OWNER_ID. Проверь server/.env')
+  if (owner && owner.id !== data.appOwnerId) {
+    data.appOwnerId = owner.id
+    save()
+  }
+}
+bindOwner()
 
 // Права «Прикреплять файлы» раньше не было: один раз выдаём его всем ролям, которые могут писать,
 // иначе на старых серверах файлы смогли бы слать только владельцы. Дальше им управляют сами
@@ -476,6 +494,7 @@ function blankUser(u: Pick<User, 'username' | 'displayName' | 'passwordHash' | '
 export function createUser(u: Pick<User, 'username' | 'displayName' | 'passwordHash' | 'email'>): User {
   const user = blankUser(u)
   data.users.push(user)
+  if (!data.appOwnerId) bindOwner()
   // Все новые пользователи сразу попадают на общий сервер
   ensureLobby(user.id).memberIds.push(user.id)
   save()
@@ -857,12 +876,40 @@ export function editMessage(message: Message, content: string, mentions?: Mentio
 // --- загруженные файлы ---
 
 const uploadIndex = new Map(data.uploads.map((u) => [u.id, u]))
+// После пересылки один файл виден в нескольких чатах. Проверяем каждую действующую ссылку,
+// а не только attachedTo (оно может указывать на уже удалённый оригинал).
+const attachmentRefs = new Map<string, Set<Message>>()
+function indexAttachments(message: Message) {
+  for (const { id } of message.attachments ?? []) {
+    let refs = attachmentRefs.get(id)
+    if (!refs) attachmentRefs.set(id, (refs = new Set()))
+    refs.add(message)
+  }
+}
+for (const message of data.messages) indexAttachments(message)
+
+export function canAccessUpload(upload: Upload, userId: string): boolean {
+  if (!upload.attachedTo) return upload.ownerId === userId
+  if (/^(avatar|banner):/.test(upload.attachedTo)) {
+    const profile = findUser(upload.attachedTo.split(':')[1])
+    if (profile && [profile.avatar, profile.banner].includes(fileUrl(upload))) return true
+  }
+  for (const m of attachmentRefs.get(upload.id) ?? []) {
+    const access = channelAccess(m.channelId, userId)
+    if (!access) continue
+    if (!isBot(userId)) return true
+    if (access.kind !== 'guild') continue
+    const bot = access.guild.bots?.[userId]
+    if (bot && (bot.readMessages || m.mentions?.users.includes(userId) || m.replyTo?.authorId === userId)) return true
+  }
+  return false
+}
 
 export const allUploads = () => data.uploads
 
 export const findUpload = (uploadId: string) => uploadIndex.get(uploadId)
 
-/** Адрес файла: по нему его отдают всем, кто его знает (см. README → Security) */
+/** Адрес файла. Право чтения проверяется отдельно при каждом запросе. */
 export const fileUrl = (u: Pick<Upload, 'id' | 'ext'>) => `/files/${u.id}.${u.ext}`
 
 /** id файла из его адреса (/files/<id>.<ext>) */
@@ -901,6 +948,7 @@ export function setAttachments(message: Message, list: Attachment[]) {
   if (!list.length) return
   beforeChange(message)
   message.attachments = list
+  indexAttachments(message)
   for (const a of list) {
     const u = findUpload(a.id)
     if (u && !u.attachedTo) markUpload(u, message.id)
@@ -910,8 +958,7 @@ export function setAttachments(message: Message, list: Attachment[]) {
 
 /** id всех файлов, на которые что-то ссылается: сообщения, аватарки и баннеры */
 export function referencedUploads(): Set<string> {
-  const out = new Set<string>()
-  for (const m of data.messages) for (const a of m.attachments ?? []) out.add(a.id)
+  const out = new Set(attachmentRefs.keys())
   for (const u of data.users) {
     for (const url of [u.avatar, u.banner]) {
       const id = uploadIdOf(url)
@@ -940,6 +987,13 @@ export const setFilesReleased = (fn: (ids: string[]) => void) => {
 
 /** Проверяем уже после удаления (в следующем тике) — пересланные копии ссылаются на те же файлы */
 function releaseFiles(messages: Message[]) {
+  for (const m of messages) {
+    for (const a of m.attachments ?? []) {
+      const refs = attachmentRefs.get(a.id)
+      refs?.delete(m)
+      if (!refs?.size) attachmentRefs.delete(a.id)
+    }
+  }
   const ids = messages.flatMap((m) => (m.attachments ?? []).map((a) => a.id))
   if (ids.length) setImmediate(() => onFilesReleased(ids))
 }
@@ -959,18 +1013,16 @@ export function userNumber(userId: string) {
   return 0
 }
 
-/**
- * Владелец приложения: логин из NUNTIUS_OWNER в .env, иначе — самый первый зарегистрированный.
- * Он всегда админ, и снять это нельзя.
- */
-export function isAppOwner(user: User) {
-  if (user.bot) return false
-  const owner = process.env.NUNTIUS_OWNER?.trim().replace(/^@/, '').toLowerCase()
-  return owner ? user.username.toLowerCase() === owner : data.users.find((u) => !u.bot)?.id === user.id
-}
+export const isAppOwner = (user: User) => !user.bot && user.id === data.appOwnerId
 
 /** Админ приложения; бот — никогда */
 export const isAdmin = (user: User) => !user.bot && (user.admin || isAppOwner(user))
+
+/** Общий аккаунт Яндекса предоставлен владельцем Nuntius. Заявка в друзья доступа не даёт. */
+export function canUseYandex(userId: string) {
+  const user = findUser(userId)
+  return Boolean(user && !user.banned && !user.bot && (isAdmin(user) || (data.appOwnerId && areFriends(userId, data.appOwnerId))))
+}
 
 export const counts = () => ({
   users: data.users.length - botIds.size,

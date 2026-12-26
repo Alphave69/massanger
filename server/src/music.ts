@@ -171,7 +171,7 @@ async function resolveTrack(query: string, by: string): Promise<Track | string> 
   const own = /\/files\/([0-9a-f]{32})\.[a-z0-9]{1,8}(?:[?#]|$)/.exec(query)
   if (own) {
     const upload = store.findUpload(own[1])
-    if (!upload) return 'Файл не найден — возможно, его удалили'
+    if (!upload || !store.canAccessUpload(upload, by)) return 'Файл недоступен — проверь, что у тебя есть доступ к чату'
     if (!MEDIA_KINDS.has(upload.kind)) return 'Это не аудио и не видео'
     return { ...base, title: upload.name, url: null, duration: null, src: resolvePath(UPLOAD_DIR, `${upload.id}.${upload.ext}`), local: true }
   }

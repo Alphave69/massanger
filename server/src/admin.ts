@@ -23,7 +23,7 @@ interface Deps {
   isOnline: (userId: string) => boolean
 }
 
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
+export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (!store.isAdmin((req as AuthedRequest).user)) {
     res.status(403).json({ error: 'Это только для админов Nuntius' })
     return
@@ -108,6 +108,8 @@ export function registerAdminRoutes(app: Express, { io, voice, badges, fail, cha
       voice.kickUser(user.id, 'removed')
       await kickStaleSockets(user)
       if (user.bot) dropBot(io, user.id)
+    }
+    if (patch.banned || patch.admin === false) {
       for (const bot of store.botsOf(user.id)) dropBot(io, bot.id)
     }
     changed(user)

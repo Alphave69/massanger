@@ -171,7 +171,7 @@ The app runs behind Caddy on the same machine. Express uses `trust proxy = loopb
 - Rate-limit counters live in memory and are lost on restart.
 - The TURN credentials are static, not short-lived TURN REST credentials.
 - There is no 2FA yet.
-- **Files use capability URLs.** `GET /files/<id>.<ext>` needs no login, so `<img>` and `<video>` tags work without auth headers. The 128-bit random id is the only protection: anyone who gets the link (for example, someone forwards it outside Nuntius, or it ends up in a browser history or a proxy log) can open the file until it is deleted. Responses are marked `Cache-Control: private` and `Referrer-Policy: no-referrer` to limit leaks, but a leaked link can't be revoked except by deleting the message. Files are stored unencrypted on the server.
+- **Attachment access.** Each `/files/` request checks the current user's access to the original message or a forwarded copy. Unattached uploads are visible to the uploader and profile pictures to signed-in users. Browsers receive a separate HttpOnly cookie scoped to `/files/`. It cannot authenticate API or Socket.IO requests. HTTP clients can use an Authorization header. Files remain unencrypted on the server. Copies downloaded before access is revoked cannot be recalled.
 
 ### Security fixes
 

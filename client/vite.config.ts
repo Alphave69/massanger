@@ -9,6 +9,8 @@ export default defineConfig({
     open: !process.env.CI, // сам открывает браузер при запуске
     proxy: {
       '/api': 'http://localhost:3001',
+      '/files/': 'http://localhost:3001',
+      '/download/': 'http://localhost:3001',
       '/socket.io': { target: 'http://localhost:3001', ws: true },
     },
   },

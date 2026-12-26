@@ -392,6 +392,7 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string | null) {
+  if (!token) void fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => {})
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token)
     else localStorage.removeItem(TOKEN_KEY)

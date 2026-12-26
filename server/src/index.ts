@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import cors from 'cors'
 import express, { type Request, type Response } from 'express'
 import { Server, type Socket } from 'socket.io'
-import { checkPassword, hashPassword, requireAuth, signToken, userFromToken, type AuthedRequest } from './auth.js'
+import { checkPassword, clearFileSession, hashPassword, requireAuth, setFileSession, signToken, userFromToken, type AuthedRequest } from './auth.js'
 import * as store from './store.js'
 import { checkCode, cooldownLeft, issueCode, pendingData, RESEND_AFTER } from './codes.js'
 import { explainMailError, mailConfigured, sendCode, verifyMail, type CodePurpose } from './mail.js'
@@ -45,7 +45,7 @@ app.use('/api', cors((req, cb) => cb(null, { origin: originAllowed(req.headers.o
 registerUploadRoute(app)
 app.use(express.json())
 
-const http = createServer(app)
+export const http = createServer(app)
 // файл до 100 МБ с медленного интернета грузится дольше 5 минут — столько Node по умолчанию ждёт тело запроса
 http.requestTimeout = 60 * 60_000
 const io = new Server(http, {
@@ -87,6 +87,17 @@ function userChanged(u: store.User) {
 }
 
 const badges = createBadges(io, userChanged)
+
+function sessionToken(res: Response, user: store.User) {
+  const token = signToken(user)
+  setFileSession(res, user, token)
+  return token
+}
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearFileSession(res)
+  res.sendStatus(204)
+})
 
 /** Разослать сервер всем участникам — каждому свою версию: каналы и права у всех разные (guildView.ts) */
 const emitGuild = (guild: store.Guild) => broadcastGuild(io, guild)
@@ -343,7 +354,7 @@ app.post('/api/auth/register/verify', (req, res) => {
     emitGuild(guild)
     memberJoined(io, guild, user)
   }
-  res.json({ token: signToken(user), user: selfUser(user) })
+  res.json({ token: sessionToken(res, user), user: selfUser(user) })
 })
 
 /** Вход по логину или по почте */
@@ -369,7 +380,7 @@ app.post('/api/auth/login', async (req, res) => {
   if (user.banned) return fail(res, 403, 'Аккаунт заблокирован')
   // общий счётчик логина не сбрасываем: иначе вход владельца обнулял бы перебор с чужих адресов
   loginFailsByNameIp.reset(pairKey)
-  res.json({ token: signToken(user), user: selfUser(user) })
+  res.json({ token: sessionToken(res, user), user: selfUser(user) })
 })
 
 /** Забыл пароль, шаг 1: код на почту. Есть ли такой аккаунт — не сообщаем */
@@ -399,7 +410,7 @@ app.post('/api/auth/reset/verify', async (req, res) => {
   if (user.banned) return fail(res, 403, 'Аккаунт заблокирован')
   store.updateUser(user, { passwordHash: await hashPassword(req.body.password), tokenVersion: user.tokenVersion + 1 })
   void kickStaleSockets(user)
-  res.json({ token: signToken(user), user: selfUser(user) })
+  res.json({ token: sessionToken(res, user), user: selfUser(user) })
 })
 
 app.get('/api/me', requireAuth, (req, res) => {
@@ -409,6 +420,7 @@ app.get('/api/me', requireAuth, (req, res) => {
 /** Всё, что нужно клиенту при старте, одним запросом */
 app.get('/api/state', requireAuth, (req, res) => {
   const { user } = req as AuthedRequest
+  setFileSession(res, user, req.headers.authorization!.replace(/^Bearer /, ''))
   // Значки — до снимка профиля: иначе выданный при входе значок пришёл бы раньше и снимок его бы «затёр»
   badges.sync(user)
   res.json({
@@ -492,7 +504,7 @@ app.post('/api/me/password', requireAuth, async (req, res) => {
   if (next === current) return fail(res, 400, 'Новый пароль совпадает со старым')
   store.updateUser(user, { passwordHash: await hashPassword(next), tokenVersion: user.tokenVersion + 1 })
   void kickStaleSockets(user)
-  res.json({ token: signToken(user) })
+  res.json({ token: sessionToken(res, user) })
 })
 
 /** Выйти на всех устройствах, кроме текущего (ему выдаём новый токен) */
@@ -500,7 +512,7 @@ app.post('/api/me/logout-all', requireAuth, (req, res) => {
   const { user } = req as AuthedRequest
   store.updateUser(user, { tokenVersion: user.tokenVersion + 1 })
   void kickStaleSockets(user)
-  res.json({ token: signToken(user) })
+  res.json({ token: sessionToken(res, user) })
 })
 
 /** Привязать / сменить почту, шаг 1: пароль + новый адрес → код на этот адрес */
@@ -656,7 +668,7 @@ registerRoleRoutes(app, { voice, fail, emitGuild })
 registerGroupRoutes(app, { io, voice, fail, dmView, systemMessage, badges })
 registerAdminRoutes(app, { io, voice, badges, fail, changed: userChanged, kickStaleSockets, isOnline: (id) => (socketCount.get(id) ?? 0) > 0 })
 // файлы: раздача /files/… (до отдачи клиента — иначе их перехватил бы index.html), аватарки и баннеры
-registerFileRoutes(app)
+registerFileRoutes(app, botFromToken)
 registerProfileMediaRoutes(app, { fail, changed: userChanged, selfUser })
 startUploads()
 
@@ -817,7 +829,7 @@ function shutdown(signal: NodeJS.Signals) {
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 
-http.listen(PORT, () => {
+http.listen({ port: PORT, host: process.env.NUNTIUS_HOST }, () => {
   const url = existsSync(clientDist) ? `http://localhost:${PORT}` : 'http://localhost:5173'
   console.log(`Nuntius запущен → открой ${url}`)
   void verifyMail().then(({ ok, text }) => console.log(`  ${ok ? '✓' : mailConfigured ? '✖' : '✉'}  Почта: ${text}`))

@@ -6,7 +6,7 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import type { Express, NextFunction, Request, Response } from 'express'
-import { requireAuth, type AuthedRequest } from './auth.js'
+import { fileUser, requireAuth, type AuthedRequest } from './auth.js'
 import * as store from './store.js'
 import { RateLimiter, waitText } from './ratelimit.js'
 import { stripImage, stripVideo } from './metadata.js'
@@ -15,8 +15,8 @@ import { stripImage, stripVideo } from './metadata.js'
  * Файлы: фото, видео, аудио и всё остальное.
  *  - POST /api/uploads — сырое тело файла (имя — в заголовке X-File-Name). Тип определяем по первым байтам,
  *    а не по имени и не по Content-Type: «картинка.png», внутри которой html, станет просто файлом для скачивания.
- *  - GET /files/<id>.<ext> — раздача. Адрес и есть пропуск (128 случайных бит), без входа — чтобы <img> и <video>
- *    работали как обычно. Встраиваются только картинки, видео и аудио; остальное — всегда «скачать».
+ *  - GET /files/<id>.<ext> — проверяем вход и доступ к чату. Для <img> и <video> есть отдельная cookie.
+ *    Встраиваются только картинки, видео и аудио; остальное — всегда «скачать».
  *  - Неприкреплённые загрузки (выбрали файл и передумали) живут сутки, потом удаляются.
  *  - Аватарки и баннеры — тоже загрузки: POST /api/me/avatar { uploadId } и т. п.
  */
@@ -515,11 +515,13 @@ function disposition(type: 'inline' | 'attachment', name: string) {
   return `${type}; filename="${fallback}"; filename*=UTF-8''${encoded}`
 }
 
-export function registerFileRoutes(app: Express) {
+export function registerFileRoutes(app: Express, botFromToken: (token: string) => store.User | undefined) {
   app.get(/^\/files\/([0-9a-f]{32})\.([a-z0-9]{1,8})$/, (req: Request, res: Response) => {
     const params = req.params as unknown as Record<string, string>
+    const user = fileUser(req, botFromToken)
     const upload = store.findUpload(params[0])
-    if (!upload || upload.ext !== params[1]) {
+    res.set('Cache-Control', 'private, no-store')
+    if (!user || !upload || upload.ext !== params[1] || !store.canAccessUpload(upload, user.id)) {
       res.status(404).type('text/plain').send('Файл не найден — возможно, его удалили')
       return
     }
@@ -533,8 +535,6 @@ export function registerFileRoutes(app: Express) {
       'Content-Security-Policy': "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
       'Cross-Origin-Resource-Policy': 'same-origin',
       'Referrer-Policy': 'no-referrer',
-      // имя файла случайное и содержимое под ним никогда не меняется
-      'Cache-Control': 'private, max-age=31536000, immutable',
     })
     // send понимает Range — видео можно мотать, не скачивая целиком
     res.sendFile(`${upload.id}.${upload.ext}`, { root: UPLOAD_DIR, dotfiles: 'deny' }, (err) => {

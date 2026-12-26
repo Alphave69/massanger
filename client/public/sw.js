@@ -34,7 +34,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api') || url.pathname.startsWith('/socket.io')) return
   // файлы приложения для Windows (/download/Nuntius-Setup.exe) — скачивание, а не страница: только сеть
-  if (url.pathname.startsWith('/download/')) return
+  if (url.pathname.startsWith('/download/') || url.pathname.startsWith('/files/')) return
 
   if (req.mode === 'navigate') {
     event.respondWith(networkFirst(event))

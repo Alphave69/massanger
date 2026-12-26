@@ -5,5 +5,6 @@ dist
 server/.env.*
 !server/.env.example
 server/.restore-*/
+server/.test-*/
 server/data/
 .DS_Store
